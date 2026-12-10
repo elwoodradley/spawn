@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { registerCommand, clearCommands } from "./commands";
-import { exampleFiles, FIRST_EXAMPLE } from "./examples";
+import { exampleFiles, FIRST_EXAMPLE, MORE_FOLDER } from "./examples";
 import { clampShare, outputSide, SIDE_BY_SIDE_MIN } from "./layout";
 import { allCommandsMenu } from "../ui/TopBar";
 
@@ -44,9 +44,27 @@ describe("the menu button", () => {
 });
 
 describe("the bundled examples", () => {
-  it("include the first program and only text files", () => {
-    const files = exampleFiles();
-    expect(files.map((f) => f.name)).toContain(FIRST_EXAMPLE);
-    expect(files.every((f) => /\.(py|md)$/.test(f.name) && f.text.length > 0)).toBe(true);
+  it("start with a numbered beginner set, in order", () => {
+    const top = exampleFiles()
+      .map((f) => f.name)
+      .filter((name) => !name.includes("/"));
+    expect(top[0]).toBe(FIRST_EXAMPLE);
+    expect(top.length).toBeGreaterThanOrEqual(8);
+    expect(top.every((name) => /^\d\d_[a-z_]+\.py$/.test(name))).toBe(true);
+    expect([...top].sort()).toEqual(top);
+  });
+
+  it("keep beginner files free of what a first-week learner has not met", () => {
+    const basics = exampleFiles().filter((f) => !f.name.includes("/"));
+    for (const file of basics) {
+      expect(file.text, file.name).not.toMatch(/__name__|->|: (str|int|float)\b|\bclass \b/);
+      expect(file.text.startsWith("# "), file.name).toBe(true);
+    }
+  });
+
+  it("put the data and machine-learning tour in a folder of its own", () => {
+    const more = exampleFiles().filter((f) => f.name.startsWith(`${MORE_FOLDER}/`));
+    expect(more.length).toBeGreaterThan(0);
+    expect(more.every((f) => f.text.length > 0)).toBe(true);
   });
 });

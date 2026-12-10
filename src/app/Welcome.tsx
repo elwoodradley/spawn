@@ -68,7 +68,7 @@ export default function Welcome() {
           <Start
             icon="play"
             title="Try an example"
-            hint="Sample programs, copied to Documents"
+            hint="Nine short programs, from Hello onwards"
             onPick={tryExamples}
           />
           <Start
