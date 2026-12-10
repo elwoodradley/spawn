@@ -64,6 +64,7 @@ export function appMenus(): Menu[] {
         cmd("file.new"),
         cmd("file.open", { label: "Open file…" }),
         cmd("brood.open", { label: "Open project…" }),
+        cmd("project.close"),
         { kind: "submenu", label: "Open recent", items: recentEntries() },
         cmd("brood.quickOpen", { label: "Go to file…" }),
         separator,

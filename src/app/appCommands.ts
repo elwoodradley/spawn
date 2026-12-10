@@ -29,7 +29,7 @@ import {
   sidebarVisible,
   toggleOutputPlacement,
 } from "./layout";
-import { activeFilePath, brood, closeTab, openBrood, openFile } from "./state";
+import { activeFilePath, brood, closeProject, closeTab, openBrood, openFile } from "./state";
 import { requestQuit } from "./window";
 
 export const PRINT_HOST_ID = "sp-print";
@@ -89,6 +89,12 @@ const shellCommands: Command[] = [
       const picked = await pickFolder(brood() ?? undefined);
       if (picked) openBrood(picked);
     },
+  },
+  {
+    id: "project.close",
+    title: "Close project",
+    enabled: () => hasBrood() || hasFile(),
+    run: closeProject,
   },
   { id: "file.open", title: "Open a file", keys: "Mod-O", run: openAFile },
   { id: "file.new", title: "New file", keys: "Mod-N", run: newFile },

@@ -111,6 +111,16 @@ export const closeTab = async (path: string): Promise<void> => {
   dropTab(path);
 };
 
+/**
+ * Close every tab and the project, back to the start page. A file with
+ * unsaved changes asks first; keeping it open keeps the project open too.
+ */
+export async function closeProject(): Promise<void> {
+  for (const tab of [...tabs()]) await closeTab(tab.path);
+  if (tabs().length > 0) return;
+  setBrood(null);
+}
+
 /** A path (file or folder) was deleted on disk: close every tab under it. */
 export function forgetPath(path: string): void {
   const under = (p: string) => p === path || p.startsWith(`${path}/`) || p.startsWith(`${path}\\`);
