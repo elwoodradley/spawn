@@ -51,13 +51,32 @@ export async function docxToHtml(bytes: ArrayBuffer): Promise<DocxResult> {
   return { html: sanitize(result.value), warnings };
 }
 
-/** Keep content markup and data-URI images; drop everything else. */
+/**
+ * Keep content markup, links and embedded images; drop everything else.
+ * An image must be embedded in the file (a `data:` URI): one fetched from
+ * the internet would tell its server when, and from where, the handout was
+ * opened. Links may still point to the web; they only load when clicked.
+ */
 export function sanitize(html: string): string {
-  return DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|data:image\/)/i,
-    FORBID_TAGS: ["style", "form", "input", "button", "iframe", "object", "embed"],
-    FORBID_ATTR: ["style", "onerror", "onload"],
-    ADD_ATTR: ["target"],
-  });
+  DOMPurify.addHook("uponSanitizeAttribute", embeddedImagesOnly);
+  try {
+    return DOMPurify.sanitize(html, {
+      USE_PROFILES: { html: true },
+      ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|data:image\/)/i,
+      FORBID_TAGS: ["style", "form", "input", "button", "iframe", "object", "embed"],
+      FORBID_ATTR: ["style", "onerror", "onload", "srcset"],
+      ADD_ATTR: ["target"],
+    });
+  } finally {
+    DOMPurify.removeHook("uponSanitizeAttribute");
+  }
+}
+
+function embeddedImagesOnly(
+  _node: Element,
+  data: { attrName: string; attrValue: string; keepAttr: boolean },
+): void {
+  if (data.attrName === "src" && !/^data:image\//i.test(data.attrValue.trim())) {
+    data.keepAttr = false;
+  }
 }
