@@ -3,11 +3,11 @@ import { poolStatus } from "./client";
 import type { PoolStatus } from "./protocol";
 
 const LABELS: Record<PoolStatus, string> = {
-  cold: "console: cold",
-  starting: "console: starting",
-  idle: "console: idle",
-  busy: "console: busy",
-  croaked: "console: error",
+  cold: "Console off",
+  starting: "Console starting",
+  idle: "Console ready",
+  busy: "Console busy",
+  croaked: "Console error",
 };
 
 const TITLES: Record<PoolStatus, string> = {

@@ -1,6 +1,6 @@
 /**
- * The output area: one header (status, command, Spawn/Stop, Clear, more)
- * and two tabs under it. "Output" is the console with stdin; "Metrics" is the
+ * The output area: one header (status, command, Clear, more) and the tabs
+ * under it. Run, Stop and Check are in the top bar. "Output" is the console with stdin; "Metrics" is the
  * live training-metrics view. The Metrics tab opens itself the first time a run prints
  * a metric, when the setting allows and the user has not picked a tab by
  * hand this session.
@@ -8,9 +8,10 @@
 import { createEffect, createSignal, Match, on, Show, Switch } from "solid-js";
 
 import { runCommand } from "../app/commands";
+import { chordLabel } from "../app/keybindings";
+import { canPlaceBeside, outputSide } from "../app/layout";
 import CheckPanel from "../check/CheckPanel";
 import { settings } from "../app/settings";
-import { activeFilePath } from "../app/state";
 import { describeWorkingDirectory } from "../app/project";
 import { baseName } from "../ipc";
 import NudgeBar from "../nudges/NudgeBar";
@@ -22,9 +23,10 @@ import {
   output,
   spawnCommand,
   spawnStatus,
-  stopSpawn,
 } from "../spawn/controller";
+import { hasCurve } from "../spawn/metrics";
 import { showContextMenu } from "../ui/ContextMenu";
+import Character, { characterForRun } from "../ui/Character";
 import Icon from "../ui/Icon";
 import { cmd, separator, type MenuEntry } from "../ui/menus";
 import OutputConsole from "./OutputConsole";
@@ -73,10 +75,12 @@ export function outputMenu(): MenuEntry[] {
 export default function OutputPanel() {
   createEffect(
     on(
-      () => metrics.series.length,
-      (count) => {
+      // A curve, not a count: a beginner's `print(f"Total: {total}")` is read
+      // as a metric too, and one value must not hide the program's output.
+      () => hasCurve(metrics.series),
+      (curve) => {
         if (
-          count > 0 &&
+          curve &&
           !userPicked &&
           settings().spawn.autoShowRunTab &&
           spawnStatus() === "running"
@@ -86,10 +90,17 @@ export default function OutputPanel() {
       },
     ),
   );
+  // A tab SPAWN switched to by itself does not carry over: each run starts
+  // on its output. A tab the student picked stays.
+  createEffect(
+    on(spawnStatus, (status) => {
+      if (status === "running" && !userPicked) setTab("output");
+    }),
+  );
 
   const commandLabel = () => {
     const ran = spawnCommand();
-    if (!ran) return "nothing run yet";
+    if (!ran) return "";
     return `${baseName(ran.program)} ${ran.args.map(baseName).join(" ")} · in ${describeWorkingDirectory(ran.cwd)}`;
   };
 
@@ -126,7 +137,12 @@ export default function OutputPanel() {
           <TabButton id="run" label="Metrics" current={tab()} badge={metrics.series.length} />
           <TabButton id="check" label="Check" current={tab()} />
         </div>
-        <span class="sp-output__dot" classList={{ [`is-${dotState()}`]: true }} />
+        <Show
+          when={settings().ui.character}
+          fallback={<span class="sp-output__dot" classList={{ [`is-${dotState()}`]: true }} />}
+        >
+          <Character state={characterForRun(spawnStatus() === "running", outcome())} size={18} />
+        </Show>
         <span class="sp-output__command mono" title={commandTitle()}>
           {commandLabel()}
         </span>
@@ -145,46 +161,6 @@ export default function OutputPanel() {
           </span>
         </Show>
         <span class="sp-output__spacer" />
-        <Show
-          when={spawnStatus() === "running"}
-          fallback={
-            <button
-              class="sp-output__button is-primary"
-              disabled={!/\.pyw?$/i.test(activeFilePath() ?? "")}
-              title="Run the current file (F5)"
-              onClick={() => void runCommand("spawn.run")}
-            >
-              Run
-            </button>
-          }
-        >
-          <button
-            class="sp-output__button is-stop"
-            title="Stop the run (Shift+F5)"
-            onClick={() => void stopSpawn()}
-          >
-            Stop
-          </button>
-        </Show>
-        <button
-          class="sp-output__button"
-          disabled={!/\.pyw?$/i.test(activeFilePath() ?? "")}
-          title="Check the current file before submitting (F6)"
-          onClick={() => void runCommand("check.run")}
-        >
-          Check
-        </button>
-        <button class="sp-output__button" title="Clear the output" onClick={() => output.clear()}>
-          Clear
-        </button>
-        <button
-          class="sp-output__button sp-output__icon-button"
-          title="Find in output (Ctrl+F while the output is focused)"
-          aria-label="Find in output"
-          onClick={() => void runCommand("output.find")}
-        >
-          <Icon name="search" size={14} />
-        </button>
         <button
           class="sp-output__button sp-output__icon-button"
           title="More"
@@ -192,6 +168,29 @@ export default function OutputPanel() {
           onClick={openMore}
         >
           ⋯
+        </button>
+        <button
+          class="sp-output__button sp-output__icon-button"
+          disabled={!canPlaceBeside()}
+          title={
+            !canPlaceBeside()
+              ? "Make the window wider to put the results beside the code"
+              : outputSide() === "right"
+                ? "Move the results below the code"
+                : "Move the results beside the code"
+          }
+          aria-label="Move the results"
+          onClick={() => void runCommand("view.moveOutput")}
+        >
+          <Icon name={outputSide() === "right" ? "panel" : "panel-right"} size={14} />
+        </button>
+        <button
+          class="sp-output__button sp-output__icon-button"
+          title={`Hide the results (${chordLabel("Mod-J")})`}
+          aria-label="Hide the results"
+          onClick={() => void runCommand("view.toggleOutput")}
+        >
+          <Icon name={outputSide() === "right" ? "chevron-right" : "chevron-down"} size={14} />
         </button>
       </header>
       <NudgeBar />

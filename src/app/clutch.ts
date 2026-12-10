@@ -7,9 +7,14 @@ import { createEffect, on } from "solid-js";
 
 import { getSetting, pathExists, setSetting } from "../ipc";
 import {
+  clampShare,
   outputHeight,
+  outputPlacement,
+  outputShare,
   outputVisible,
   setOutputHeight,
+  setOutputPlacement,
+  setOutputShare,
   setOutputVisible,
   setSidebarTab,
   setSidebarVisible,
@@ -17,6 +22,7 @@ import {
   sidebarTab,
   sidebarVisible,
   sidebarWidth,
+  type OutputPlacement,
   type SidebarTab,
 } from "./layout";
 import { activeFilePath, brood, openBrood, openFile, tabs } from "./state";
@@ -29,6 +35,10 @@ export interface Clutch {
   active: string | null;
   sidebarWidth: number;
   outputHeight: number;
+  /** Share of the width the results take when beside the code (0.2 to 0.8). */
+  outputShare: number;
+  /** Results beside the code or under it, as last chosen. */
+  outputPlacement: OutputPlacement;
   sidebarVisible: boolean;
   outputVisible: boolean;
   /** Which sidebar tab was showing: the brood tree or the pool's variables. */
@@ -41,7 +51,10 @@ export const EMPTY_CLUTCH: Clutch = {
   active: null,
   sidebarWidth: 260,
   outputHeight: 240,
-  sidebarVisible: true,
+  outputShare: 0.5,
+  outputPlacement: "right",
+  // The file tree starts closed: a beginner's first project is one file.
+  sidebarVisible: false,
   outputVisible: true,
   sidebarTab: "brood",
 };
@@ -59,7 +72,9 @@ export function normalizeClutch(input: unknown): Clutch {
     active: str(raw.active),
     sidebarWidth: num(raw.sidebarWidth, EMPTY_CLUTCH.sidebarWidth),
     outputHeight: num(raw.outputHeight, EMPTY_CLUTCH.outputHeight),
-    sidebarVisible: bool(raw.sidebarVisible, true),
+    outputShare: clampShare(num(raw.outputShare, EMPTY_CLUTCH.outputShare)),
+    outputPlacement: raw.outputPlacement === "bottom" ? "bottom" : "right",
+    sidebarVisible: bool(raw.sidebarVisible, EMPTY_CLUTCH.sidebarVisible),
     outputVisible: bool(raw.outputVisible, true),
     sidebarTab: raw.sidebarTab === "pool" ? "pool" : "brood",
   };
@@ -72,6 +87,8 @@ export function snapshotClutch(): Clutch {
     active: activeFilePath(),
     sidebarWidth: sidebarWidth(),
     outputHeight: outputHeight(),
+    outputShare: outputShare(),
+    outputPlacement: outputPlacement(),
     sidebarVisible: sidebarVisible(),
     outputVisible: outputVisible(),
     sidebarTab: sidebarTab(),
@@ -82,6 +99,8 @@ export async function restoreClutch(): Promise<void> {
   const clutch = normalizeClutch(await getSetting<unknown>(KEY, null));
   setSidebarWidth(clutch.sidebarWidth);
   setOutputHeight(clutch.outputHeight);
+  setOutputShare(clutch.outputShare);
+  setOutputPlacement(clutch.outputPlacement);
   setSidebarVisible(clutch.sidebarVisible);
   setOutputVisible(clutch.outputVisible);
   setSidebarTab(clutch.sidebarTab);
@@ -107,6 +126,8 @@ export function autosaveClutch(): void {
         activeFilePath,
         sidebarWidth,
         outputHeight,
+        outputShare,
+        outputPlacement,
         sidebarVisible,
         outputVisible,
         sidebarTab,

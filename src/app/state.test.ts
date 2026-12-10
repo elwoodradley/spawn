@@ -9,7 +9,8 @@ vi.mock("../ipc", () => ({
   setSetting: () => Promise.resolve(),
 }));
 
-const { brood, lastCroak, openRecentBrood } = await import("./state");
+const { brood, closeProject, lastCroak, openBrood, openRecentBrood, setTabs, tabs } =
+  await import("./state");
 const { addRecentBrood, recentBroods } = await import("./recent");
 
 describe("opening a recent project", () => {
@@ -24,5 +25,15 @@ describe("opening a recent project", () => {
     expect(brood()).toBe("/home/me/course");
     expect(recentBroods()).not.toContain("/home/me/gone");
     expect(lastCroak()).toMatch(/no longer exists/);
+  });
+});
+
+describe("closing a project", () => {
+  it("closes its tabs and goes back to no project", async () => {
+    openBrood("/home/me/course");
+    setTabs([{ path: "/home/me/course/a.py", name: "a.py" }]);
+    await closeProject();
+    expect(tabs()).toEqual([]);
+    expect(brood()).toBeNull();
   });
 });

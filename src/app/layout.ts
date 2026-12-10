@@ -10,7 +10,48 @@ export const RESIZE_STEP = 48;
 
 const [sidebarWidth, setSidebarWidth] = createSignal(SIDEBAR_DEFAULT);
 const [outputHeight, setOutputHeight] = createSignal(OUTPUT_DEFAULT);
-const [sidebarVisible, setSidebarVisible] = createSignal(true);
+/** Share of the work area the results take when they sit beside the code. */
+export const OUTPUT_SHARE_DEFAULT = 0.5;
+const [outputShare, setOutputShareRaw] = createSignal(OUTPUT_SHARE_DEFAULT);
+/** Below this window width the results go under the code instead of beside it. */
+export const SIDE_BY_SIDE_MIN = 900;
+const [windowWidth, setWindowWidth] = createSignal(globalThis.innerWidth || 1280);
+if (typeof window !== "undefined") {
+  window.addEventListener("resize", () => setWindowWidth(window.innerWidth));
+}
+
+export function clampShare(share: number): number {
+  return Math.max(0.2, Math.min(share, 0.8));
+}
+export function setOutputShare(share: number): void {
+  setOutputShareRaw(clampShare(share));
+}
+/** Where the student wants the results: beside the code or under it. */
+export type OutputPlacement = "right" | "bottom";
+const [outputPlacement, setOutputPlacement] = createSignal<OutputPlacement>("right");
+export { outputPlacement, setOutputPlacement };
+
+/** Whether the window is wide enough to put the results beside the code. */
+export function canPlaceBeside(width: number = windowWidth()): boolean {
+  return width >= SIDE_BY_SIDE_MIN;
+}
+
+/**
+ * Where the results are drawn now: the chosen placement, except that a
+ * window too narrow for two columns always stacks them.
+ */
+export function outputSide(
+  width: number = windowWidth(),
+  placement: OutputPlacement = outputPlacement(),
+): OutputPlacement {
+  return placement === "right" && canPlaceBeside(width) ? "right" : "bottom";
+}
+
+export function toggleOutputPlacement(): void {
+  setOutputVisible(true);
+  setOutputPlacement(outputPlacement() === "right" ? "bottom" : "right");
+}
+const [sidebarVisible, setSidebarVisible] = createSignal(false);
 const [outputVisible, setOutputVisible] = createSignal(true);
 
 export type SidebarTab = "brood" | "pool";
@@ -23,6 +64,7 @@ export {
   setSidebarWidth,
   outputHeight,
   setOutputHeight,
+  outputShare,
   sidebarVisible,
   setSidebarVisible,
   outputVisible,

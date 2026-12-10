@@ -1,96 +1,117 @@
-/** What the centre shows before a brood or file is open. */
+/** The start page: what the window shows before a project or file is open. */
 import { For, Show } from "solid-js";
 
 import { baseName, dirName } from "../ipc";
+import Character from "../ui/Character";
+import Icon, { type IconName } from "../ui/Icon";
 import { runCommand } from "./commands";
+import { openExamples } from "./examples";
 import { chordLabel } from "./keybindings";
 import { recentBroods, recentFiles } from "./recent";
+import { settings } from "./settings";
 import { openFile, openRecentBrood } from "./state";
+import { croakToast } from "./toast";
 import "./Welcome.css";
 
-function RecentList(props: {
-  title: string;
-  items: readonly string[];
-  onPick: (path: string) => void;
-}) {
+function Start(props: { icon: IconName; title: string; hint: string; onPick: () => void }) {
   return (
-    <Show when={props.items.length > 0}>
-      <section class="sp-welcome__recent">
-        <h2>{props.title}</h2>
-        <ul>
-          <For each={props.items}>
-            {(path) => (
-              <li>
-                <button class="sp-welcome__link" title={path} onClick={() => props.onPick(path)}>
-                  <span class="sp-welcome__name">{baseName(path)}</span>
-                  <span class="sp-welcome__dir">{dirName(path)}</span>
-                </button>
-              </li>
-            )}
-          </For>
-        </ul>
-      </section>
-    </Show>
+    <button class="sp-welcome__start" onClick={() => props.onPick()}>
+      <Icon name={props.icon} size={20} />
+      <span class="sp-welcome__start-text">
+        <span class="sp-welcome__start-title">{props.title}</span>
+        <span class="sp-welcome__start-hint">{props.hint}</span>
+      </span>
+    </button>
   );
+}
+
+function tryExamples(): void {
+  openExamples().catch((err: unknown) => {
+    croakToast(`Could not open the examples: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
+interface Recent {
+  path: string;
+  open: () => void;
+}
+
+/** Recent files first (that is what "continue" means), then recent projects. */
+function recents(): Recent[] {
+  const files = recentFiles().map((path) => ({ path, open: () => void openFile(path) }));
+  const projects = recentBroods().map((path) => ({
+    path,
+    open: () => void openRecentBrood(path),
+  }));
+  return [...files, ...projects].slice(0, 6);
 }
 
 const TIPS: ReadonlyArray<[string, string]> = [
   ["Run the current file", "F5"],
-  ["Command palette", "Mod-Shift-P"],
-  ["Open a file", "Mod-O"],
-  ["Send input to a running program", "Mod-I"],
+  ["Search all commands", "Mod-Shift-P"],
   ["Settings", "Mod-,"],
 ];
-
-function Tips() {
-  return (
-    <section class="sp-welcome__tips">
-      <h2>Tips</h2>
-      <ul>
-        <For each={TIPS}>
-          {([what, chord]) => (
-            <li>
-              <span>{what}</span>
-              <kbd>{chordLabel(chord)}</kbd>
-            </li>
-          )}
-        </For>
-      </ul>
-    </section>
-  );
-}
 
 export default function Welcome() {
   return (
     <div class="sp-welcome sp-chrome sp-no-print">
-      <div class="sp-welcome__hero">
-        <h1>SPAWN</h1>
-        <p>A Python IDE for machine learning work.</p>
-        <div class="sp-welcome__actions">
-          <button class="sp-button" onClick={() => void runCommand("brood.open")}>
-            Open a project
-          </button>
-          <button class="sp-button is-secondary" onClick={() => void runCommand("file.open")}>
-            Open a file
-          </button>
+      <div class="sp-welcome__page">
+        <header class="sp-welcome__hero">
+          <div class="sp-welcome__title">
+            <Show when={settings().ui.character}>
+              <Character state="idle" size={44} decorative />
+            </Show>
+            <h1>SPAWN</h1>
+          </div>
+          <p>Write Python and see what it does.</p>
+        </header>
+        <div class="sp-welcome__starts">
+          <Start
+            icon="file-plus"
+            title="New file"
+            hint="Start with an empty Python file"
+            onPick={() => void runCommand("file.new")}
+          />
+          <Start
+            icon="play"
+            title="Try an example"
+            hint="Nine short programs, from Hello onwards"
+            onPick={tryExamples}
+          />
+          <Start
+            icon="folder-open"
+            title="Open a project"
+            hint="A folder of your own code"
+            onPick={() => void runCommand("brood.open")}
+          />
         </div>
-        <p class="sp-welcome-hint">
-          A project is a folder. Files run from it. You can also drop a folder or file onto this
-          window.
+        <Show when={recents().length > 0}>
+          <section class="sp-welcome__recent">
+            <h2>Continue</h2>
+            <ul>
+              <For each={recents()}>
+                {(item) => (
+                  <li>
+                    <button class="sp-welcome__link" title={item.path} onClick={item.open}>
+                      <span class="sp-welcome__name">{baseName(item.path)}</span>
+                      <span class="sp-welcome__dir">{dirName(item.path)}</span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
+        </Show>
+        <p class="sp-welcome__tips">
+          <For each={TIPS}>
+            {([what, chord]) => (
+              <span>
+                {what} <kbd>{chordLabel(chord)}</kbd>
+              </span>
+            )}
+          </For>
         </p>
-      </div>
-      <div class="sp-welcome__lists">
-        <RecentList
-          title="Recent projects"
-          items={recentBroods()}
-          onPick={(path) => void openRecentBrood(path)}
-        />
-        <RecentList
-          title="Recent files"
-          items={recentFiles()}
-          onPick={(path) => void openFile(path)}
-        />
-        <Tips />
+        <p class="sp-welcome-hint">You can also drop a file or folder onto this window.</p>
       </div>
     </div>
   );

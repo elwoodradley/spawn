@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isMetricName, MetricsModel, parseClock } from "./metrics";
+import { hasCurve, isMetricName, MetricsModel, parseClock } from "./metrics";
 
 function model(extra: ConstructorParameters<typeof MetricsModel>[0] = {}) {
   let t = 0;
@@ -287,5 +287,14 @@ describe("parseClock", () => {
     expect(parseClock("00:04")).toBe(4);
     expect(parseClock("1:02:03")).toBe(3723);
     expect(parseClock("?")).toBeNull();
+  });
+});
+
+describe("hasCurve", () => {
+  it("is false for values printed once, true once a name repeats", () => {
+    const point = { step: 0, value: 1 };
+    expect(hasCurve([])).toBe(false);
+    expect(hasCurve([{ points: [point] }, { points: [point] }])).toBe(false);
+    expect(hasCurve([{ points: [point] }, { points: [point, point, point] }])).toBe(true);
   });
 });
