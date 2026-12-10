@@ -84,3 +84,8 @@
   white-space: pre;
   cursor: default;
 }
+
+/* Settings → Editor → "Show function signatures while typing" turned off. */
+.sp-no-signatures .cm-lsp-signature-tooltip {
+  display: none;
+}

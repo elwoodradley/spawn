@@ -19,6 +19,7 @@ import { keymap } from "@codemirror/view";
 import DOMPurify from "dompurify";
 
 import { filterDiagnostics, type DiagnosticLevel, type LspDiagnostic } from "./diagnostics";
+import { signatureDismiss } from "./signatureDismiss";
 
 export interface ClientOptions {
   rootUri: string;
@@ -48,6 +49,8 @@ export function createClient(options: ClientOptions): LSPClient {
     },
     extensions: [
       serverCompletion(),
+      // Before signatureHelp(): same precedence, so earlier wins.
+      signatureDismiss(),
       signatureHelp(),
       serverDiagnostics(),
       keymap.of([...jumpToDefinitionKeymap, ...findReferencesKeymap, ...renameKeymap]),
