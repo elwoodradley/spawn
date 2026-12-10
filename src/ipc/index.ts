@@ -13,3 +13,4 @@ export * from "./notification";
 export * from "./pool";
 export * from "./lsp";
 export * from "./menu";
+export * from "./desktop";

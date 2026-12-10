@@ -70,6 +70,12 @@ export default function EditorPane() {
         />
       </Field>
       <Toggle
+        label="Show function signatures while typing"
+        hint="The popup listing a function's parameters after you type its opening bracket. When it is on, Escape hides it until the next bracket."
+        checked={settings().lsp.signatureHelp}
+        onChange={(v) => void updateSettings({ lsp: { signatureHelp: v } })}
+      />
+      <Toggle
         label="Run pyright through uv when it is not installed"
         checked={settings().lsp.useUv}
         onChange={(v) => void updateSettings({ lsp: { useUv: v } })}

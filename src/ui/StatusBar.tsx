@@ -102,7 +102,7 @@ export default function StatusBar() {
     <footer class="sp-statusbar sp-no-print" classList={{ [`is-${outcome()}`]: true }}>
       <div class="sp-statusbar__group">
         <button
-          class="sp-statusbar__item sp-statusbar__button"
+          class="sp-statusbar__item sp-statusbar__button sp-statusbar__item--detail"
           title={brood() ? `${brood()}\nClick to open another project` : "Open a project"}
           onClick={() => void runCommand("brood.open")}
         >
@@ -118,7 +118,7 @@ export default function StatusBar() {
           {poolLabel()}
         </button>
         <button
-          class="sp-statusbar__item sp-statusbar__button sp-statusbar__lsp"
+          class="sp-statusbar__item sp-statusbar__button sp-statusbar__lsp sp-statusbar__item--detail"
           classList={{ [`is-${lspStatus()}`]: true }}
           title={`pyright: ${lspStatus()}${lspDetail() ? `\n${lspDetail()}` : ""}\nClick to restart`}
           onClick={() =>
@@ -152,7 +152,10 @@ export default function StatusBar() {
         <MlItems />
         <Show when={memory()}>
           {(mem) => (
-            <span class="sp-statusbar__item" title="System memory used / total">
+            <span
+              class="sp-statusbar__item sp-statusbar__item--extra"
+              title="System memory used / total"
+            >
               mem {formatBytes(mem().used)}/{formatBytes(mem().total)} GB
             </span>
           )}
@@ -168,13 +171,16 @@ export default function StatusBar() {
         </button>
         <Show when={uvAvailable()}>
           {(uv) => (
-            <span class="sp-statusbar__item sp-statusbar__badge" title={uv()}>
+            <span
+              class="sp-statusbar__item sp-statusbar__badge sp-statusbar__item--extra"
+              title={uv()}
+            >
               uv
             </span>
           )}
         </Show>
         <button
-          class="sp-statusbar__item sp-statusbar__button"
+          class="sp-statusbar__item sp-statusbar__button sp-statusbar__item--extra"
           title="Choose a theme"
           onClick={() => void runCommand("theme.pick")}
         >
@@ -193,7 +199,7 @@ function MlItems() {
     <>
       <Show when={mlProbing()}>
         <span
-          class="sp-statusbar__item sp-statusbar__probing"
+          class="sp-statusbar__item sp-statusbar__probing sp-statusbar__item--detail"
           title="Asking the interpreter about its ML packages"
         >
           <span class="sp-statusbar__spinner" /> probing
@@ -215,13 +221,13 @@ function MlItems() {
           <>
             <Show when={info().numpy}>
               {(v) => (
-                <span class="sp-statusbar__item" title={mlTitle(info())}>
+                <span class="sp-statusbar__item sp-statusbar__item--extra" title={mlTitle(info())}>
                   numpy {shortVersion(v())}
                 </span>
               )}
             </Show>
             <button
-              class="sp-statusbar__item sp-statusbar__button"
+              class="sp-statusbar__item sp-statusbar__button sp-statusbar__item--detail"
               title={mlTitle(info())}
               onClick={() => void refreshMlInfo()}
             >

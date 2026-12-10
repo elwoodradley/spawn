@@ -68,7 +68,7 @@ recommended.
 To build from source on Linux instead, from a clone of the repo:
 
 ```
-npm install; and npm run install:linux
+npm install && npm run install:linux
 ```
 
 That builds a release binary and puts SPAWN in your app launcher with its

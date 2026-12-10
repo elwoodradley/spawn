@@ -80,6 +80,8 @@ export const SettingsSchema = z.object({
       /** Language intelligence via pyright. Off means a plain editor. */
       enabled: z.boolean().default(true),
       diagnostics: z.enum(["essential", "standard", "strict"]).default("essential"),
+      /** The parameter popup shown while typing a call, e.g. after `print(`. */
+      signatureHelp: z.boolean().default(true),
       /** Explicit path to a `pyright-langserver`; null means find one. */
       serverPath: z.string().nullable().default(null),
       /** The user agreed to run pyright through uv (downloads on first use). */

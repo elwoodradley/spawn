@@ -11,6 +11,7 @@ import { settings } from "../app/settings";
 import { activeFilePath } from "../app/state";
 import { currentTheme } from "../theme/store";
 import { clientGeneration } from "../lsp/server";
+import { NO_SIGNATURES_CLASS } from "../lsp/signatureDismiss";
 import { applyEditorTheme, applyLsp, createView } from "./createEditor";
 import { getDocument, isDirty, revealRequest, saveDocument, setCursorPosition } from "./documents";
 import { applyEditorPrefs } from "./prefs";
@@ -110,7 +111,7 @@ export default function Editor() {
   );
 
   return (
-    <div class="sp-editor">
+    <div class="sp-editor" classList={{ [NO_SIGNATURES_CLASS]: !settings().lsp.signatureHelp }}>
       <div class="sp-editor-surface" ref={(el) => (container = el)} />
       <Show when={!activeFilePath()}>
         <div class="sp-editor-empty sp-chrome">
