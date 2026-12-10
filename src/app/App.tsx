@@ -19,7 +19,7 @@ import { installInlineValues } from "../editor/inlineValues/install";
 import { installNudges } from "../nudges/store";
 import DocxView from "../viewer/DocxView";
 import { isViewerPath } from "../viewer/docx";
-import { baseName, onMenuCommand } from "../ipc";
+import { baseName, launchPaths, onMenuCommand } from "../ipc";
 import OutputPanel from "../output/OutputPanel";
 import { attachPoolEvents } from "../output/rich/attach";
 import { registerPoolCommands } from "../pool/commands";
@@ -70,7 +70,7 @@ import { activeFilePath, brood } from "./state";
 import { croakToast } from "./toast";
 import { registerViewCommands } from "./viewCommands";
 import Welcome from "./Welcome";
-import { dropHover, installCloseGuard, installDragDrop } from "./window";
+import { dropHover, installCloseGuard, installDragDrop, openDropped } from "./window";
 import "./App.css";
 
 function windowTitle(path: string | null, root: string | null, dirty: boolean): string {
@@ -133,6 +133,8 @@ export default function App() {
       await initTheme();
       await loadRecent();
       await restoreClutch();
+      // After the session, so a file named at launch ends up in front.
+      await openDropped(await launchPaths());
       runWithOwner(owner, autosaveClutch);
       setReady(true);
     })().catch((err: unknown) => {

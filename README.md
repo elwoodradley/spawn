@@ -105,7 +105,7 @@ On Linux, this builds a release binary and puts it in your launcher with the
 app icon (no root needed):
 
 ```
-npm install; and npm run install:linux
+npm install && npm run install:linux
 ```
 
 That installs `~/.local/bin/spawn`, a desktop entry, and the icon. Remove it

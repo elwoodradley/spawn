@@ -113,3 +113,19 @@
 .sp-statusbar__lsp.is-off .sp-statusbar__dot {
   background: var(--sp-color-fg-faint);
 }
+
+/* A narrow window (half a screen on a tiling desktop is about 620px) keeps
+   whole words instead of cutting every item to "pyrigh…". The bar spans the
+   window, so the window width is the bar width. Least important go first:
+   memory, numpy, uv and the theme name, then the project, pyright and torch.
+   What stays: the console, the run state, the cursor and the interpreter. */
+@media (max-width: 1100px) {
+  .sp-statusbar__item--extra {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .sp-statusbar__item--detail {
+    display: none;
+  }
+}

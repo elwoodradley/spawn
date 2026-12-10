@@ -2,6 +2,7 @@
 //! the Tauri plugins that give the frontend files, dialogs, and a settings
 //! store. Everything that decides *what* to run lives in TypeScript.
 
+mod desktop;
 mod env;
 mod error;
 mod lsp;
@@ -37,7 +38,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Size and position are remembered; whether there is a title bar is
+        // decided per desktop at every start (see `desktop::hide_titlebar`).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        & !tauri_plugin_window_state::StateFlags::DECORATIONS,
+                )
+                .build(),
+        )
         .plugin(tauri_plugin_notification::init())
         .plugin(nav::guard())
         .manage(Arc::new(proc::ProcRegistry::default()))
@@ -60,8 +70,21 @@ pub fn run() {
             env::env_which,
             env::ml::env_probe_ml,
             env::ml::sys_memory,
+            desktop::launch_paths,
+            desktop::omarchy_colors,
             print_page,
         ])
+        .setup(|app| {
+            use tauri::Manager;
+            if desktop::hide_titlebar()
+                && let Some(window) = app.get_webview_window("main")
+            {
+                // Cosmetic: a failure leaves the title bar where it was.
+                let _ = window.set_decorations(false);
+            }
+            desktop::watch_omarchy_theme(app.handle().clone());
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .unwrap_or_else(|err| {
             eprintln!("spawn: could not start: {err}");

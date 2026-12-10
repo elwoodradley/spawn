@@ -6,9 +6,19 @@ import { appConfigDir } from "@tauri-apps/api/path";
 import { createEffect, createRoot, createSignal, on } from "solid-js";
 
 import { settings, type Settings } from "../app/settings";
-import { getSetting, joinPath, listDir, pathExists, readText, setSetting } from "../ipc";
+import {
+  getSetting,
+  joinPath,
+  listDir,
+  omarchyColors,
+  onOmarchyThemeChange,
+  pathExists,
+  readText,
+  setSetting,
+} from "../ipc";
 import { applyTheme } from "./apply";
 import { DEFAULT_THEME_NAME, builtinThemes, defaultTheme } from "./builtin";
+import { OMARCHY_THEME_NAME, omarchyTheme, parseColorsToml } from "./omarchy";
 import { parseTheme, type Theme } from "./schema";
 
 const SETTING_KEY = "theme";
@@ -55,12 +65,49 @@ export function selectTheme(name: string, persist = true): boolean {
   return true;
 }
 
-/** Apply the default now, then the persisted choice and user themes. */
+/**
+ * Apply the default now, then the persisted choice and user themes. On
+ * Omarchy, someone who has never picked a theme gets the one that follows
+ * the desktop; a saved choice is always respected.
+ */
 export async function initTheme(): Promise<void> {
   applyCurrent();
   await loadUserThemes();
-  const saved = await getSetting<string>(SETTING_KEY, DEFAULT_THEME_NAME);
-  selectTheme(saved, false);
+  const onOmarchy = await loadOmarchyTheme();
+  const saved = await getSetting<string | null>(SETTING_KEY, null);
+  if (!selectTheme(saved ?? (onOmarchy ? OMARCHY_THEME_NAME : DEFAULT_THEME_NAME), false)) {
+    selectTheme(DEFAULT_THEME_NAME, false);
+  }
+  if (onOmarchy) void onOmarchyThemeChange(() => void loadOmarchyTheme());
+}
+
+let userThemes: readonly Theme[] = [];
+let systemTheme: Theme | null = null;
+
+/** Built-ins, then the Omarchy theme, then user themes (which win on a name clash). */
+function publishThemes(): void {
+  const names = new Set(userThemes.map((t) => t.name));
+  const shipped = systemTheme ? [...builtinThemes, systemTheme] : builtinThemes;
+  setThemes([...shipped.filter((t) => !names.has(t.name)), ...userThemes]);
+}
+
+/**
+ * Read Omarchy's current palette and (re)build the theme that follows it.
+ * False when this is not an Omarchy machine or the palette is unusable.
+ * When that theme is the active one, the window recolours at once.
+ */
+export async function loadOmarchyTheme(): Promise<boolean> {
+  // Outside Tauri (tests, the browser preview) there is nothing to ask.
+  const text = await omarchyColors().catch(() => null);
+  const theme = text ? omarchyTheme(parseColorsToml(text), defaultTheme) : null;
+  if (!theme) return systemTheme !== null;
+  systemTheme = theme;
+  publishThemes();
+  if (current().name === OMARCHY_THEME_NAME) {
+    const active = themes().find((t) => t.name === OMARCHY_THEME_NAME);
+    if (active) setCurrent(active);
+  }
+  return true;
 }
 
 /** Directory where a user drops their own `*.json` themes. */
@@ -85,8 +132,7 @@ export async function loadUserThemes(): Promise<void> {
     }
   }
 
-  // User themes override a built-in with the same name.
-  const names = new Set(loaded.map((t) => t.name));
-  setThemes([...builtinThemes.filter((t) => !names.has(t.name)), ...loaded]);
+  userThemes = loaded;
+  publishThemes();
   setLoadErrors(errors);
 }
