@@ -8,7 +8,7 @@ import { createEffect, createMemo, on, onCleanup, onMount, Show } from "solid-js
 import { output, spawnStatus } from "../spawn/controller";
 import Icon from "../ui/Icon";
 import OutputLines from "./OutputLines";
-import StdinRow from "./StdinRow";
+import StdinRow, { stdinRunning } from "./StdinRow";
 import {
   closeFind,
   filterOnly,
@@ -29,6 +29,8 @@ export default function OutputConsole() {
   let findInput: HTMLInputElement | undefined;
   let following = true;
   let cursor = -1;
+  /** The line the answer box sits on, while something is running. */
+  const asking = () => (stdinRunning() ? output.promptLine() : null);
 
   let lastTop = 0;
   const onScroll = () => {
@@ -156,14 +158,24 @@ export default function OutputConsole() {
         ref={(el) => (scroller = el)}
         onScroll={onScroll}
       >
+        <Show when={output.lines.length === 0 && !stdinRunning()}>
+          <p class="sp-output__empty">
+            Press <kbd>Run</kbd> to see what your program does.
+          </p>
+        </Show>
         <OutputLines
           lines={output.lines}
           query={findQuery()}
           filterOnly={filterOnly()}
           timestamps={showTimestamps()}
+          promptLine={asking()}
         />
+        {/* No question on the last line: input is still possible (a program
+            reading stdin without a prompt), from a quiet row at the end. */}
+        <Show when={asking() === null}>
+          <StdinRow />
+        </Show>
       </div>
-      <StdinRow />
     </div>
   );
 }

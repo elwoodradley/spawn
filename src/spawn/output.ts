@@ -36,7 +36,11 @@ export interface OutputLine {
   rich?: DisplayPayload;
   /** Which pool exec produced a rich block. */
   exec?: number;
+  /** How a note from SPAWN reads: a run that finished, was stopped, failed. */
+  tone?: Tone;
 }
+
+export type Tone = "ok" | "warn" | "error";
 
 export interface OutputModelOptions {
   /** Oldest lines are dropped past this. */
@@ -62,6 +66,7 @@ export function stripAnsi(text: string): string {
 interface Pending {
   stream: Stream;
   text: string;
+  tone?: Tone;
   rich?: DisplayPayload;
   exec?: number;
 }
@@ -90,12 +95,22 @@ export class OutputModel {
   /** Lines discarded by the cap since the last clear. Reactive. */
   readonly dropped: Accessor<number>;
   private readonly setDropped: (n: number) => void;
+  /**
+   * The id of the line a program is most likely waiting on: the last line,
+   * written to stdout, with text and no newline yet. That is what `input()`
+   * leaves behind ("Net price: "). Null otherwise. Reactive.
+   */
+  readonly promptLine: Accessor<number | null>;
+  private readonly setPromptLine: (id: number | null) => void;
 
   constructor(options: OutputModelOptions = {}) {
     const [lines, setLines] = createStore<OutputLine[]>([]);
     const [dropped, setDropped] = createSignal(0);
     this.dropped = dropped;
     this.setDropped = setDropped;
+    const [promptLine, setPromptLine] = createSignal<number | null>(null);
+    this.promptLine = promptLine;
+    this.setPromptLine = setPromptLine;
     this.lines = lines;
     this.setLines = setLines;
     this.maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
@@ -103,7 +118,7 @@ export class OutputModel {
   }
 
   /** Queue text for a stream. Applied on the next `flush`. */
-  append(stream: Stream, text: string): void {
+  append(stream: Stream, text: string, tone?: Tone): void {
     // Hold back an escape sequence split across two reads, so `\x1b[3` +
     // `2m` is stripped whole instead of showing `[32m` in the output.
     let whole = (this.escTail[stream] ?? "") + text;
@@ -114,7 +129,7 @@ export class OutputModel {
       whole = whole.slice(0, tail.index);
     }
     if (whole.length === 0) return;
-    this.pending.push({ stream, text: whole });
+    this.pending.push({ stream, text: whole, tone });
     if (!this.scheduled) {
       this.scheduled = true;
       this.schedule(() => this.flush());
@@ -122,8 +137,8 @@ export class OutputModel {
   }
 
   /** A one-line note from SPAWN itself, always on its own line. */
-  system(text: string): void {
-    this.append("system", `${text}\n`);
+  system(text: string, tone?: Tone): void {
+    this.append("system", `${text}\n`, tone);
   }
 
   /**
@@ -146,6 +161,7 @@ export class OutputModel {
     this.inCroak = false;
     this.setLines([]);
     this.setDropped(0);
+    this.setPromptLine(null);
   }
 
   /** Everything currently shown, one line per row, for copy and save. */
@@ -163,9 +179,21 @@ export class OutputModel {
       produce((lines) => {
         for (const item of batch) {
           if (item.rich) this.writeRich(lines, item);
-          else this.write(lines, item.stream, stripAnsi(item.text));
+          else {
+            const from = lines.length;
+            this.write(lines, item.stream, stripAnsi(item.text));
+            for (let i = from; item.tone && i < lines.length; i++) {
+              const line = lines[i];
+              if (line) line.tone = item.tone;
+            }
+          }
         }
         this.trim(lines);
+        const last = lines[lines.length - 1];
+        const open = this.open.stdout;
+        this.setPromptLine(
+          open && last && last.id === open.id && last.text.length > 0 ? open.id : null,
+        );
       }),
     );
   }
@@ -176,7 +204,11 @@ export class OutputModel {
     // instead of being glued onto the prompt. A note from SPAWN ("exited…",
     // "run b.py…") ends them too, so the next run's first output lands under
     // its own header, not on the last run's unfinished line above it.
-    if (stream === "stdin" || stream === "system") {
+    if (stream === "stdin" && this.open.stdout && !this.open.stderr) {
+      // An answer typed at a prompt goes on the prompt's own line, as it
+      // would in a terminal: "Net price: 100". Its newline ends the line.
+      stream = "stdout";
+    } else if (stream === "stdin" || stream === "system") {
       if (this.open.stdout) this.closeLine(lines, "stdout");
       if (this.open.stderr) this.closeLine(lines, "stderr");
     }

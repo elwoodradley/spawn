@@ -22,7 +22,13 @@ import { currentTheme, loadUserThemes, selectTheme, themes, userThemeDir } from 
 import { openPalette } from "../ui/CommandPalette";
 import { registerCommands, type Command } from "./commands";
 import { showAbout, showShortcuts, showThemeFolder } from "./helpDialogs";
-import { outputVisible, setOutputVisible, setSidebarVisible, sidebarVisible } from "./layout";
+import {
+  outputVisible,
+  setOutputVisible,
+  setSidebarVisible,
+  sidebarVisible,
+  toggleOutputPlacement,
+} from "./layout";
 import { activeFilePath, brood, closeTab, openBrood, openFile } from "./state";
 import { requestQuit } from "./window";
 
@@ -122,15 +128,20 @@ const shellCommands: Command[] = [
   { id: "palette.open", title: "Command palette", keys: "Mod-Shift-P", run: openPalette },
   {
     id: "view.toggleSidebar",
-    title: "Toggle sidebar",
+    title: "Show or hide the file list",
     keys: "Mod-B",
     run: () => setSidebarVisible(!sidebarVisible()),
   },
   {
     id: "view.toggleOutput",
-    title: "Toggle output panel",
+    title: "Show or hide the results",
     keys: "Mod-J",
     run: () => setOutputVisible(!outputVisible()),
+  },
+  {
+    id: "view.moveOutput",
+    title: "Move the results beside or below the code",
+    run: toggleOutputPlacement,
   },
   { id: "theme.pick", title: "Choose Theme…", run: openThemePicker },
   { id: "theme.cycle", title: "Next theme", run: cycleTheme },

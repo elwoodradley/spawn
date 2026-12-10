@@ -26,6 +26,29 @@
   min-height: 0;
 }
 
+/* Code and results. Stacked by default; side by side when the window is
+   wide enough (`is-side`, decided in layout.ts). */
+.sp-work {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-work.is-side {
+  flex-direction: row;
+}
+.sp-work__code {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-work.is-side > .sp-output-area {
+  border-left: 1px solid var(--sp-color-border);
+}
+
 .sp-editor-area {
   flex: 1;
   min-height: 0;
@@ -68,4 +91,30 @@
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
+}
+
+/* The results, collapsed: a strip on the edge they were on. */
+.sp-results-rail {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-space-sm);
+  padding: var(--sp-space-xs) var(--sp-space-md);
+  background: var(--sp-color-bg-panel);
+  color: var(--sp-color-fg-muted);
+  border-top: 1px solid var(--sp-color-border);
+}
+.sp-results-rail:hover {
+  background: var(--sp-color-bg-hover);
+  color: var(--sp-color-fg);
+}
+.sp-work.is-side > .sp-results-rail {
+  flex-direction: column;
+  padding: var(--sp-space-md) var(--sp-space-xs);
+  border-top: none;
+  border-left: 1px solid var(--sp-color-border);
+}
+.sp-work.is-side > .sp-results-rail span {
+  writing-mode: vertical-rl;
 }

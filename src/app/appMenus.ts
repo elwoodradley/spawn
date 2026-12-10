@@ -136,6 +136,7 @@ export function appMenus(): Menu[] {
       items: [
         cmd("view.toggleSidebar"),
         cmd("view.toggleOutput"),
+        cmd("view.moveOutput"),
         cmd("view.outputTaller"),
         cmd("view.outputShorter"),
         cmd("view.outputMaximize"),

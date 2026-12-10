@@ -9,6 +9,7 @@ import { openFile } from "../app/state";
 import { TracebackCard } from "../errors/ErrorCard";
 import type { OutputLine } from "../spawn/output";
 import RichBlock from "./rich/RichBlock";
+import StdinRow from "./StdinRow";
 import { formatStamp, lineMatches } from "./view";
 
 export interface OutputLinesProps {
@@ -16,6 +17,8 @@ export interface OutputLinesProps {
   query?: string;
   filterOnly?: boolean;
   timestamps?: boolean;
+  /** The line a running program is waiting on; the answer box goes on it. */
+  promptLine?: number | null;
 }
 
 export default function OutputLines(props: OutputLinesProps) {
@@ -26,7 +29,12 @@ export default function OutputLines(props: OutputLinesProps) {
       <For each={props.lines}>
         {(line, index) => (
           <Show when={visible(line)}>
-            <Row line={line} query={query()} timestamps={props.timestamps ?? false} />
+            <Row
+              line={line}
+              query={query()}
+              timestamps={props.timestamps ?? false}
+              asking={props.promptLine === line.id}
+            />
             <TracebackCard lines={props.lines} index={index()} />
           </Show>
         )}
@@ -53,14 +61,18 @@ export function highlight(text: string, query: string): JSX.Element {
   return parts;
 }
 
-function Row(props: { line: OutputLine; query: string; timestamps: boolean }) {
+function Row(props: { line: OutputLine; query: string; timestamps: boolean; asking?: boolean }) {
   const link = () => props.line.link;
   const hit = () => lineMatches(props.line.text, props.query);
   const rich = () => props.line.rich;
   return (
     <div
       class={`sp-output__line is-${props.line.stream}`}
-      classList={{ "is-hit": hit() }}
+      classList={{
+        "is-hit": hit(),
+        "is-asking": props.asking === true,
+        [`is-tone-${props.line.tone ?? "none"}`]: props.line.tone !== undefined,
+      }}
       data-line-id={props.line.id}
     >
       <Show when={props.timestamps}>
@@ -84,6 +96,9 @@ function Row(props: { line: OutputLine; query: string; timestamps: boolean }) {
       ) : (
         <span class="sp-output__text">{highlight(props.line.text, props.query)}</span>
       )}
+      <Show when={props.asking}>
+        <StdinRow inline />
+      </Show>
     </div>
   );
 }

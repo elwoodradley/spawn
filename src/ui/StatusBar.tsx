@@ -85,7 +85,7 @@ export default function StatusBar() {
       case "stopped":
         return "run stopped";
       default:
-        return "idle";
+        return "ready to run";
     }
   };
 

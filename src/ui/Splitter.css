@@ -55,6 +55,13 @@ body.is-resizing {
   background: var(--sp-color-accent-fg);
 }
 
+/* A vertical handle sits in a wrapper between two columns. The wrapper is
+   as tall as the columns, but a plain block inside it has no height of its
+   own, which left only the grip (28px, centred on a 0px-tall box) to grab.
+   As a flex row the wrapper stretches the handle to its full height. */
+.sp-chrome:has(> .sp-splitter-vertical) {
+  display: flex;
+}
 .sp-splitter-vertical {
   width: 9px;
   margin: 0 -4px;

@@ -98,16 +98,46 @@ describe("OutputModel rich", () => {
 });
 
 describe("OutputModel stdin", () => {
-  it("ends a pending prompt line so the reply does not glue onto it", () => {
+  it("puts the answer on the prompt's line, and the reply on the next", () => {
     const { m, flushed } = model();
     m.append("stdout", "What is your name? ");
     m.append("stdin", "Toad\n");
     m.append("stdout", "Hello, Toad!\n");
     expect(flushed()).toEqual([
-      ["stdout", "What is your name? "],
-      ["stdin", "Toad"],
+      ["stdout", "What is your name? Toad"],
       ["stdout", "Hello, Toad!"],
     ]);
+  });
+
+  it("marks how a run ended, and only that line", () => {
+    const { m, flushed } = model();
+    m.append("stdout", "done\n");
+    m.system("Finished in 0.1s", "ok");
+    flushed();
+    expect(m.lines.map((l) => l.tone)).toEqual([undefined, "ok"]);
+  });
+
+  it("keeps input with no prompt before it on a line of its own", () => {
+    const { m, flushed } = model();
+    m.append("stdout", "ready\n");
+    m.append("stdin", "go\n");
+    expect(flushed()).toEqual([
+      ["stdout", "ready"],
+      ["stdin", "go"],
+    ]);
+  });
+
+  it("names the line a program is waiting on, until it is answered", () => {
+    const { m, flushed } = model();
+    m.append("stdout", "loading\n");
+    flushed();
+    expect(m.promptLine()).toBeNull();
+    m.append("stdout", "Net price: ");
+    flushed();
+    expect(m.promptLine()).toBe(m.lines[m.lines.length - 1]?.id);
+    m.append("stdin", "100\n");
+    flushed();
+    expect(m.promptLine()).toBeNull();
   });
 });
 

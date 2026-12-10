@@ -1,0 +1,110 @@
+.sp-topbar {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  background: var(--sp-color-bg-panel);
+  border-bottom: 1px solid var(--sp-color-border);
+  color: var(--sp-color-fg);
+}
+
+.sp-topbar__menu {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.sp-topbar__menu-button {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-space-md);
+  padding: 0 var(--sp-space-lg);
+  color: var(--sp-color-fg-muted);
+  border-right: 1px solid var(--sp-color-border);
+  transition: background 120ms ease-out;
+}
+.sp-topbar__menu-button:hover,
+.sp-topbar__menu-button.is-open {
+  background: var(--sp-color-bg-hover);
+  color: var(--sp-color-fg);
+}
+
+.sp-topbar__brand {
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  color: var(--sp-color-accent);
+}
+
+/* The tab strip draws its own bottom border; the bar already has one. */
+.sp-topbar__tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.sp-topbar__tabs .sp-tabs {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+}
+
+.sp-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-space-md);
+  flex: none;
+  padding: var(--sp-space-sm) var(--sp-space-md);
+}
+
+.sp-topbar__button,
+.sp-topbar__run {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-space-sm);
+  padding: var(--sp-space-sm) var(--sp-space-lg);
+  border-radius: var(--sp-radius-md);
+  border: 1px solid var(--sp-color-border);
+  color: var(--sp-color-fg-muted);
+}
+.sp-topbar__button:hover:not(:disabled) {
+  background: var(--sp-color-bg-hover);
+  color: var(--sp-color-fg);
+}
+.sp-topbar__button:disabled,
+.sp-topbar__run:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Run is the one loud control in the window. */
+.sp-topbar__run {
+  padding: var(--sp-space-sm) var(--sp-space-xl);
+  background: var(--sp-color-accent);
+  color: var(--sp-color-accent-fg);
+  border-color: transparent;
+  font-weight: bold;
+}
+.sp-topbar__run:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.sp-topbar__run.is-stop {
+  background: transparent;
+  color: var(--sp-color-croak);
+  border-color: var(--sp-color-croak);
+}
+
+.sp-topbar__files {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-space-sm);
+  flex: none;
+  padding: 0 var(--sp-space-lg);
+  color: var(--sp-color-fg-muted);
+  border-right: 1px solid var(--sp-color-border);
+}
+.sp-topbar__files:hover {
+  background: var(--sp-color-bg-hover);
+  color: var(--sp-color-fg);
+}
+.sp-topbar__files.is-on {
+  color: var(--sp-color-fg);
+  background: var(--sp-color-bg-active);
+}

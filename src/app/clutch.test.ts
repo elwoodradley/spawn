@@ -25,6 +25,8 @@ describe("normalizeClutch", () => {
       active: null,
       sidebarWidth: 260,
       outputHeight: 300,
+      outputShare: 0.5,
+      outputPlacement: "right",
       sidebarVisible: false,
       outputVisible: true,
       sidebarTab: "pool",

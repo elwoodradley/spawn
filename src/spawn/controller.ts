@@ -15,6 +15,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal } from "solid-js";
 
+import { setOutputVisible } from "../app/layout";
 import { resolveWorkingDirectory } from "../app/project";
 import { settings, type RunPattern } from "../app/settings";
 import { documentText, saveAllDirty } from "../editor/documents";
@@ -81,6 +82,8 @@ export async function spawnFile(path: string): Promise<void> {
 }
 
 async function startRun(path: string): Promise<void> {
+  // A run with the results hidden would look like nothing happened.
+  setOutputVisible(true);
   if (settings().spawn.saveBeforeSpawn) await saveAllDirty();
   if (settings().spawn.clearOutputOnSpawn) output.clear();
 
@@ -217,14 +220,14 @@ function finish(code: number | null, signal: number | null, failure?: string): v
     output.append("croak", `${failure}\n`);
   } else if (stoppedByUser) {
     setOutcome("stopped");
-    output.system(`stopped after ${seconds}s`);
+    output.system(`Stopped after ${seconds}s`, "warn");
   } else if (code === 0) {
     setOutcome("ok");
-    output.system(`exited with code 0 after ${seconds}s`);
+    output.system(`Finished in ${seconds}s`, "ok");
   } else {
     setOutcome("croak");
-    const how = code === null ? `killed by signal ${signal ?? "?"}` : `exited with code ${code}`;
-    output.system(`${how} after ${seconds}s`);
+    const how = code === null ? `killed by signal ${signal ?? "?"}` : `exit code ${code}`;
+    output.system(`Ended with an error after ${seconds}s (${how})`, "error");
   }
   notifyIfAway(code, seconds);
   snapshotRun();

@@ -9,7 +9,7 @@ import Icon from "./Icon";
 import { activateEntry, resolveEntry, type Menu, type MenuEntry } from "./menus";
 import "./MenuBar.css";
 
-function MenuList(props: {
+export function MenuList(props: {
   items: MenuEntry[];
   onPick: (entry: MenuEntry) => void;
   focusIndex: number | null;
