@@ -314,11 +314,17 @@
 
 /* Before the first run. */
 .sp-output__empty {
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-space-md);
   padding: var(--sp-space-xl) var(--sp-space-md);
   color: var(--sp-color-fg-faint);
   text-align: center;
   user-select: none;
+}
+.sp-output__empty p {
+  margin: 0;
 }
 .sp-output__empty kbd {
   font-family: var(--sp-font-ui);
@@ -364,4 +370,13 @@
   .sp-output__meta {
     display: none;
   }
+}
+
+/* With the character on, its face replaces the tick, square and cross. */
+.sp-output__line.has-character::before {
+  content: none;
+}
+.sp-output__line.has-character .sp-character {
+  vertical-align: -3px;
+  margin-right: var(--sp-space-md);
 }

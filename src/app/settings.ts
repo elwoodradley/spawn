@@ -32,6 +32,8 @@ export const SettingsSchema = z.object({
       lineHeight: z.number().min(1).max(3).nullable().default(null),
       /** Multiplies every font size; changed with Mod-= / Mod-- / Mod-0. */
       zoom: z.number().min(0.5).max(3).default(1),
+      /** Show the SPAWN character on the start page and beside run results. */
+      character: z.boolean().default(true),
     })
     .prefault({}),
   editor: z

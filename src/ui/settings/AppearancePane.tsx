@@ -10,7 +10,7 @@ import {
   zoomLabel,
 } from "../../app/settingsHelpers";
 import { currentTheme, selectTheme, themes } from "../../theme/store";
-import { Field, NumberInput, TextInput } from "./Field";
+import { Field, NumberInput, TextInput, Toggle } from "./Field";
 
 export default function AppearancePane() {
   const ui = () => settings().ui;
@@ -40,6 +40,13 @@ export default function AppearancePane() {
           </For>
         </select>
       </Field>
+
+      <Toggle
+        label="Show the SPAWN character"
+        hint="The small face on the start page and beside your results. It shows whether a program is running, finished or stopped with an error."
+        checked={ui().character}
+        onChange={(v) => void updateSettings({ ui: { character: v } })}
+      />
 
       <Field label="UI font" hint={`Leave empty for the theme's font (${theme().fonts.ui}).`}>
         <TextInput

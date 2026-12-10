@@ -1,0 +1,72 @@
+.sp-character {
+  flex: none;
+  overflow: visible;
+}
+
+.sp-character__body {
+  fill: var(--sp-color-accent);
+}
+.sp-character__ink {
+  fill: var(--sp-character-ink, var(--sp-color-bg-panel));
+}
+.sp-character__line {
+  fill: none;
+  stroke: var(--sp-character-ink, var(--sp-color-bg-panel));
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.sp-character__line.is-thick {
+  stroke-width: 4.5;
+}
+
+/* Movement. Each transform turns about the shape's own centre. */
+.sp-character__pupil,
+.sp-character__all {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Idle: a blink every few seconds. */
+.sp-character.is-idle .sp-character__pupil {
+  animation: sp-character-blink 6s infinite;
+}
+@keyframes sp-character-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Running: the cursor pupil blinks like a text cursor. */
+.sp-character.is-running .sp-character__cursor {
+  animation: sp-character-cursor 1.1s steps(1) infinite;
+}
+@keyframes sp-character-cursor {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* Finished: one small hop. */
+.sp-character.is-ok .sp-character__all {
+  animation: sp-character-hop 420ms ease-out 1;
+}
+@keyframes sp-character-hop {
+  40% {
+    transform: translateY(-9%);
+  }
+}
+
+.sp-character.is-still *,
+.sp-character.is-still {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-character * {
+    animation: none !important;
+  }
+}

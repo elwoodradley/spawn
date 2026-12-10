@@ -5,7 +5,9 @@
  */
 import { createEffect, createMemo, on, onCleanup, onMount, Show } from "solid-js";
 
+import { settings } from "../app/settings";
 import { output, spawnStatus } from "../spawn/controller";
+import Character from "../ui/Character";
 import Icon from "../ui/Icon";
 import OutputLines from "./OutputLines";
 import StdinRow, { stdinRunning } from "./StdinRow";
@@ -159,9 +161,14 @@ export default function OutputConsole() {
         onScroll={onScroll}
       >
         <Show when={output.lines.length === 0 && !stdinRunning()}>
-          <p class="sp-output__empty">
-            Press <kbd>Run</kbd> to see what your program does.
-          </p>
+          <div class="sp-output__empty">
+            <Show when={settings().ui.character}>
+              <Character state="idle" size={40} decorative />
+            </Show>
+            <p>
+              Press <kbd>Run</kbd> to see what your program does.
+            </p>
+          </div>
         </Show>
         <OutputLines
           lines={output.lines}

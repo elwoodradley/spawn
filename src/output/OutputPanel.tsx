@@ -26,6 +26,7 @@ import {
 } from "../spawn/controller";
 import { hasCurve } from "../spawn/metrics";
 import { showContextMenu } from "../ui/ContextMenu";
+import Character, { characterForRun } from "../ui/Character";
 import Icon from "../ui/Icon";
 import { cmd, separator, type MenuEntry } from "../ui/menus";
 import OutputConsole from "./OutputConsole";
@@ -136,7 +137,12 @@ export default function OutputPanel() {
           <TabButton id="run" label="Metrics" current={tab()} badge={metrics.series.length} />
           <TabButton id="check" label="Check" current={tab()} />
         </div>
-        <span class="sp-output__dot" classList={{ [`is-${dotState()}`]: true }} />
+        <Show
+          when={settings().ui.character}
+          fallback={<span class="sp-output__dot" classList={{ [`is-${dotState()}`]: true }} />}
+        >
+          <Character state={characterForRun(spawnStatus() === "running", outcome())} size={18} />
+        </Show>
         <span class="sp-output__command mono" title={commandTitle()}>
           {commandLabel()}
         </span>

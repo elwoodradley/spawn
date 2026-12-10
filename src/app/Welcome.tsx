@@ -2,11 +2,13 @@
 import { For, Show } from "solid-js";
 
 import { baseName, dirName } from "../ipc";
+import Character from "../ui/Character";
 import Icon, { type IconName } from "../ui/Icon";
 import { runCommand } from "./commands";
 import { openExamples } from "./examples";
 import { chordLabel } from "./keybindings";
 import { recentBroods, recentFiles } from "./recent";
+import { settings } from "./settings";
 import { openFile, openRecentBrood } from "./state";
 import { croakToast } from "./toast";
 import "./Welcome.css";
@@ -55,7 +57,12 @@ export default function Welcome() {
     <div class="sp-welcome sp-chrome sp-no-print">
       <div class="sp-welcome__page">
         <header class="sp-welcome__hero">
-          <h1>SPAWN</h1>
+          <div class="sp-welcome__title">
+            <Show when={settings().ui.character}>
+              <Character state="idle" size={44} decorative />
+            </Show>
+            <h1>SPAWN</h1>
+          </div>
           <p>Write Python and see what it does.</p>
         </header>
         <div class="sp-welcome__starts">

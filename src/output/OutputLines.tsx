@@ -5,7 +5,9 @@
  */
 import { For, Show, type JSX } from "solid-js";
 
+import { settings } from "../app/settings";
 import { openFile } from "../app/state";
+import Character, { characterForTone } from "../ui/Character";
 import { TracebackCard } from "../errors/ErrorCard";
 import type { OutputLine } from "../spawn/output";
 import RichBlock from "./rich/RichBlock";
@@ -72,9 +74,13 @@ function Row(props: { line: OutputLine; query: string; timestamps: boolean; aski
         "is-hit": hit(),
         "is-asking": props.asking === true,
         [`is-tone-${props.line.tone ?? "none"}`]: props.line.tone !== undefined,
+        "has-character": props.line.tone !== undefined && settings().ui.character,
       }}
       data-line-id={props.line.id}
     >
+      <Show when={props.line.tone !== undefined && settings().ui.character && props.line.tone}>
+        {(tone) => <Character state={characterForTone(tone())} size={16} still decorative />}
+      </Show>
       <Show when={props.timestamps}>
         <span class="sp-output__stamp" aria-hidden="true">
           {formatStamp(props.line.at)}
