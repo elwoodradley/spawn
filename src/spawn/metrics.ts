@@ -17,6 +17,17 @@ export interface Point {
   value: number;
 }
 
+/** Points one name needs before it counts as a curve and not a single value. */
+export const CURVE_MIN_POINTS = 3;
+
+/**
+ * Whether anything is being plotted over time. `Total: 30` printed once is
+ * parsed as a metric, but it is a result, not a training curve.
+ */
+export function hasCurve(series: ReadonlyArray<{ points: readonly unknown[] }>): boolean {
+  return series.some((s) => s.points.length >= CURVE_MIN_POINTS);
+}
+
 export interface Series {
   name: string;
   points: Point[];

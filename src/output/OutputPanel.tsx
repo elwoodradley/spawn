@@ -24,6 +24,7 @@ import {
   spawnCommand,
   spawnStatus,
 } from "../spawn/controller";
+import { hasCurve } from "../spawn/metrics";
 import { showContextMenu } from "../ui/ContextMenu";
 import Icon from "../ui/Icon";
 import { cmd, separator, type MenuEntry } from "../ui/menus";
@@ -73,10 +74,12 @@ export function outputMenu(): MenuEntry[] {
 export default function OutputPanel() {
   createEffect(
     on(
-      () => metrics.series.length,
-      (count) => {
+      // A curve, not a count: a beginner's `print(f"Total: {total}")` is read
+      // as a metric too, and one value must not hide the program's output.
+      () => hasCurve(metrics.series),
+      (curve) => {
         if (
-          count > 0 &&
+          curve &&
           !userPicked &&
           settings().spawn.autoShowRunTab &&
           spawnStatus() === "running"
@@ -85,6 +88,13 @@ export default function OutputPanel() {
         }
       },
     ),
+  );
+  // A tab SPAWN switched to by itself does not carry over: each run starts
+  // on its output. A tab the student picked stays.
+  createEffect(
+    on(spawnStatus, (status) => {
+      if (status === "running" && !userPicked) setTab("output");
+    }),
   );
 
   const commandLabel = () => {
