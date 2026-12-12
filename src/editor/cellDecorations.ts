@@ -40,7 +40,8 @@ class SpawnButton extends WidgetType {
     const button = document.createElement("button");
     button.className = "sp-cell-spawn";
     button.type = "button";
-    button.title = "Run this cell in the Interactive Console (Shift+Enter)";
+    button.title =
+      "Run the lines from here to the next # %% line in the Interactive Console (Shift+Enter)";
     button.textContent = "▶ run";
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", (event) => {
@@ -72,7 +73,11 @@ function buildDecorations(view: EditorView): DecorationSet {
       } else if (active && cell?.index === active.index && cells.length > 1) {
         builder.add(line.from, line.from, activeLine);
       }
-      if (isMarker && cell) {
+      // The lines above the first marker (usually the imports) are a cell
+      // too. Without a button there, the first "run" a learner sees is on
+      // the second cell, and it fails because the imports never ran.
+      const isTop = cell?.markerLine === null && cell.fromLine === line.number;
+      if ((isMarker || isTop) && cell) {
         builder.add(
           line.to,
           line.to,

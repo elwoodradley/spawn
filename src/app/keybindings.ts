@@ -147,9 +147,18 @@ export function chordLabel(chord: string, mac = isMac()): string {
  * own keymap gets the event first and calls `preventDefault` for the keys it
  * owns; we skip those.
  */
+/** Is this event's target inside an open dialog? */
+function inDialog(target: EventTarget | null): boolean {
+  const closest = (target as { closest?: (selector: string) => unknown } | null)?.closest;
+  return typeof closest === "function" && closest.call(target, '[aria-modal="true"]') != null;
+}
+
 export function installKeybindings(target: Window = window): () => void {
   const handler = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
+    // A dialog is in front: F5 must not run the file behind Settings, and
+    // Ctrl+W must not close a tab nobody can see. Escape is the dialog's own.
+    if (inDialog(event.target)) return;
     const commands = listCommands().filter((c) => c.keys);
     // By `key` first, so non-US layouts keep their letters; by physical key
     // only when a modifier that rewrites `key` is held.

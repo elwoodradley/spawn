@@ -11,7 +11,7 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
-import { lintKeymap } from "@codemirror/lint";
+import { diagnosticCount, lintKeymap, setDiagnostics } from "@codemirror/lint";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, type ViewUpdate } from "@codemirror/view";
@@ -89,7 +89,15 @@ export function createDocumentState(
 
 /** (Re)attach the language server plugin for `path` to the live view. */
 export function applyLsp(view: EditorView, path: string | null): void {
-  view.dispatch({ effects: lspCompartment.reconfigure(lspExtensionFor(path)) });
+  const extension = lspExtensionFor(path);
+  view.dispatch({ effects: lspCompartment.reconfigure(extension) });
+  // Underlines live in the editor state, not in the plugin: with code help
+  // off or stopped nothing would ever clear them, and a red underline on
+  // code that has since been fixed is worse than none.
+  const attached = Array.isArray(extension) ? extension.length > 0 : true;
+  if (!attached && diagnosticCount(view.state) > 0) {
+    view.dispatch(setDiagnostics(view.state, []));
+  }
 }
 
 /** The single view; documents are swapped into it with `setState`. */
