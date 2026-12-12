@@ -114,7 +114,8 @@ export default function EditorPane() {
             step={100}
             onInput={(v) => {
               const n = Number.parseInt(v, 10);
-              if (Number.isFinite(n)) set({ autosaveDelayMs: Math.min(60_000, Math.max(100, n)) });
+              // Out of range while typing ("2" on the way to "2000"): wait.
+              if (Number.isFinite(n) && n >= 100 && n <= 60_000) set({ autosaveDelayMs: n });
             }}
           />
         </Field>

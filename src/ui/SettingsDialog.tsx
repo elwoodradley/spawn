@@ -41,7 +41,11 @@ export function isSettingsOpen(): boolean {
 }
 
 async function resetAll(): Promise<void> {
-  if (!(await confirm("Reset every setting to its default?"))) return;
+  const sure = await confirm("Put every setting back to how SPAWN came?", {
+    yes: "Reset settings",
+    no: "Keep mine",
+  });
+  if (!sure) return;
   await resetSettings();
   toast("Settings reset", { kind: "success" });
 }

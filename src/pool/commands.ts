@@ -21,6 +21,7 @@ import { toast } from "../app/toast";
 import { cellAt, cellCode, cellsThrough, nextCell, parseCells } from "../editor/cells";
 import { setCellRunner } from "../editor/cellDecorations";
 import { saveAllDirty } from "../editor/documents";
+import { isViewerPath } from "../viewer/docx";
 import { activeView } from "../editor/view";
 import { baseName } from "../ipc";
 import { showOutputTab } from "../output/OutputPanel";
@@ -138,7 +139,11 @@ function toggleVariables(): void {
   setSidebarTab(sidebarTab() === "pool" ? "brood" : "pool");
 }
 
-const hasEditor = () => activeView() !== null;
+// Not a handout tab: the editor under it still holds the last code file.
+const hasEditor = () => {
+  const path = activeFilePath();
+  return activeView() !== null && path !== null && !isViewerPath(path);
+};
 const poolWarm = () => poolStatus() !== "cold";
 
 export function registerPoolCommands(): () => void {

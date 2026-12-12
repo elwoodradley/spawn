@@ -18,8 +18,13 @@ export default function AppearancePane() {
 
   const setFont = (key: "fontUi" | "fontMono", value: string) =>
     void updateSettings({ ui: { [key]: value.trim() === "" ? null : value } });
-  const setSize = (key: "sizeUi" | "sizeMono", raw: string) =>
-    void updateSettings({ ui: { [key]: parseOptionalInt(raw, 8, 40) } });
+  // Applied on every keystroke, so a number on its way to being typed must
+  // not be "corrected": the 1 of 14 would become 8, and 84 then 40.
+  const setSize = (key: "sizeUi" | "sizeMono", raw: string) => {
+    const size = parseOptionalInt(raw, 8, 40);
+    if (size !== null && String(size) !== raw.trim()) return;
+    void updateSettings({ ui: { [key]: size } });
+  };
 
   return (
     <div class="sp-settings-pane">

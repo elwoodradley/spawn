@@ -105,7 +105,10 @@ function dropTab(path: string): void {
 
 export const closeTab = async (path: string): Promise<void> => {
   if (isDirty(path)) {
-    const ok = await confirm(`Close ${baseName(path)} without saving?`);
+    const ok = await confirm(
+      `${baseName(path)} has changes you have not saved. Close it and lose them?`,
+      { yes: "Close without saving", no: "Keep open" },
+    );
     if (!ok) return;
   }
   dropTab(path);

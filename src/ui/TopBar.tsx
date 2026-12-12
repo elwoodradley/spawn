@@ -52,6 +52,11 @@ export default function TopBar(props: { menus: () => Menu[] }) {
   });
 
   const runnable = () => /\.pyw?$/i.test(activeFilePath() ?? "");
+  // A greyed-out button with no reason given reads as broken.
+  const whyNot = () =>
+    activeFilePath() === null
+      ? "Open a Python file first"
+      : "Only Python files can be run (names ending in .py)";
 
   return (
     <header class="sp-topbar sp-chrome sp-no-print">
@@ -103,7 +108,7 @@ export default function TopBar(props: { menus: () => Menu[] }) {
             <button
               class="sp-topbar__run"
               disabled={!runnable()}
-              title={`Run this file (${chordLabel("F5")})`}
+              title={runnable() ? `Run this file (${chordLabel("F5")})` : whyNot()}
               onClick={() => void runCommand("spawn.run")}
             >
               <Icon name="play" size={12} />
@@ -123,7 +128,7 @@ export default function TopBar(props: { menus: () => Menu[] }) {
         <button
           class="sp-topbar__button"
           disabled={!runnable()}
-          title={`Check this file before submitting (${chordLabel("F6")})`}
+          title={runnable() ? `Check this file before submitting (${chordLabel("F6")})` : whyNot()}
           onClick={() => void runCommand("check.run")}
         >
           Check
