@@ -66,6 +66,36 @@ function rootMenu(root: string): MenuEntry[] {
   ];
 }
 
+/**
+ * Where the cursor (or selection) is in the name box. Kept outside the box
+ * for the same reason as the text: the box can be rebuilt under the typist.
+ */
+let editCaret: { start: number; end: number } | null = null;
+function rememberCaret(el: HTMLInputElement): void {
+  editCaret = {
+    start: el.selectionStart ?? el.value.length,
+    end: el.selectionEnd ?? el.value.length,
+  };
+}
+
+/**
+ * What to select when the name box appears. A fresh box selects the name and
+ * leaves the extension, so typing replaces "untitled" and keeps ".py". A box
+ * rebuilt while typing (the text is no longer the starting one) carries on
+ * where the cursor was: not at the end, which is after the extension.
+ */
+export function nameSelection(
+  value: string,
+  initial: string,
+  caret: { start: number; end: number } | null,
+): { start: number; end: number } {
+  if (caret && value !== initial) {
+    return { start: Math.min(caret.start, value.length), end: Math.min(caret.end, value.length) };
+  }
+  const dot = value.lastIndexOf(".");
+  return { start: 0, end: dot > 0 ? dot : value.length };
+}
+
 /** The inline text box for a new name. */
 function EditRow(props: { depth: number }) {
   return (
@@ -77,22 +107,24 @@ function EditRow(props: { depth: number }) {
       <input
         class="sp-tree-input"
         type="text"
-        value={editDraft()}
-        onInput={(e) => setEditDraft(e.currentTarget.value)}
-        ref={(el) =>
+        onInput={(e) => {
+          setEditDraft(e.currentTarget.value);
+          rememberCaret(e.currentTarget);
+        }}
+        onKeyUp={(e) => rememberCaret(e.currentTarget)}
+        onMouseUp={(e) => rememberCaret(e.currentTarget)}
+        ref={(el) => {
+          // Filled in once, here, and not bound to the draft: writing the
+          // same text back into a box on every keystroke moves the cursor
+          // to the end in some web views.
+          el.value = editDraft();
           queueMicrotask(() => {
             el.focus();
-            // Select the name (not the extension) the first time only. A box
-            // redrawn while typing keeps the text and puts the cursor at its
-            // end, so the next key does not replace what is there.
-            if (el.value === (treeEdit()?.initial ?? "")) {
-              const dot = el.value.lastIndexOf(".");
-              el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
-            } else {
-              el.setSelectionRange(el.value.length, el.value.length);
-            }
-          })
-        }
+            const select = nameSelection(el.value, treeEdit()?.initial ?? "", editCaret);
+            el.setSelectionRange(select.start, select.end);
+            rememberCaret(el);
+          });
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") void commitEdit(e.currentTarget.value);
           else if (e.key === "Escape") cancelEdit();
