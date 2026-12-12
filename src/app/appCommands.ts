@@ -31,7 +31,16 @@ import {
   sidebarVisible,
   toggleOutputPlacement,
 } from "./layout";
-import { activeFilePath, brood, closeProject, closeTab, openBrood, openFile } from "./state";
+import {
+  activeFilePath,
+  brood,
+  closeProject,
+  closeTab,
+  openBrood,
+  openFile,
+  relocatePath,
+} from "./state";
+import { isViewerPath } from "../viewer/docx";
 import { requestQuit } from "./window";
 
 export const PRINT_HOST_ID = "sp-print";
@@ -74,6 +83,31 @@ async function openAFile(): Promise<void> {
   if (!path) return;
   if (!root) await adoptFolder(dirName(path));
   await openFile(path);
+}
+
+/**
+ * Save the open file under another name or in another place, and carry on
+ * working on the new one. The original stays on disk as it was last saved.
+ * This is also the way out when a file cannot be saved where it is (its
+ * folder was removed, or it is read-only).
+ */
+async function saveActiveAs(): Promise<void> {
+  const from = activeFilePath();
+  if (!from) return;
+  const to = await pickSavePath(baseName(from));
+  if (!to || to === from) {
+    if (to === from) await saveDocument(from);
+    return;
+  }
+  // The tab and its document follow the new name; then an ordinary save
+  // writes the text there.
+  relocatePath(from, to);
+  try {
+    await saveDocument(to);
+  } catch (err) {
+    relocatePath(to, from);
+    throw err;
+  }
 }
 
 /** Copy the active document into the print-only element and open the dialog. */
@@ -133,6 +167,16 @@ const shellCommands: Command[] = [
       const path = activeFilePath();
       if (path) await saveDocument(path);
     },
+  },
+  {
+    id: "file.saveAs",
+    title: "Save as…",
+    keys: "Mod-Shift-S",
+    enabled: () => {
+      const path = activeFilePath();
+      return path !== null && !isViewerPath(path);
+    },
+    run: saveActiveAs,
   },
   { id: "file.saveAll", title: "Save all files", keys: "Mod-Alt-S", run: saveAllDirty },
   { id: "file.print", title: "Print file", enabled: hasFile, run: printActive },

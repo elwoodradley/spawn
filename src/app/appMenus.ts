@@ -69,6 +69,7 @@ export function appMenus(): Menu[] {
         cmd("brood.quickOpen", { label: "Go to file…" }),
         separator,
         cmd("file.save"),
+        cmd("file.saveAs"),
         cmd("file.saveAll"),
         separator,
         cmd("file.print", { label: "Print…" }),

@@ -149,7 +149,7 @@ comes back next time.
 
 - **Saving.** A dot (●) beside a file's name means it has changes that are not
   saved yet. Ctrl+S saves. Pressing Run saves every open file first. Autosave
-  is off until you turn it on in Settings › Editor. There is no "Save as" yet.
+  is off until you turn it on in Settings › Editor. "Save as…" (Ctrl+Shift+S) saves the file under another name and carries on with the new one.
 - **Stopping a program.** A program that never ends (a loop that never
   finishes, for example) is stopped with the Stop button or Shift+F5.
 - **Answering a question.** When the program calls `input()`, a box appears
@@ -599,7 +599,7 @@ inside the app.
 
 Print is in ☰ › File (no key). The Close and Quit prompts have named buttons:
 "Close without saving" or "Keep open", and "Quit without saving" or "Go
-back". There is no "Save as" yet.
+back". "Save as…" is Ctrl+Shift+S.
 
 ### Running
 
@@ -747,8 +747,6 @@ folder but is not copied with the examples.
 ## Not yet
 
 - Debugger with breakpoints and stepping (Phase 4).
-- "Save as". To keep a copy under another name, copy the file in your file
-  manager.
 - Rename symbol across files: it renames within the current file only.
 - PDF handouts, plotly figures, seaborn is fine but plotly needs its own
   renderer.
