@@ -89,6 +89,8 @@ river) the title bar is hidden.
 
 There is no download yet. The only way to install SPAWN today is to build it
 from source. It takes a few commands and a few minutes.
+Package recipes for Arch and Omarchy are ready in `packaging/aur` and will be
+published with the first release.
 
 You need, on every system:
 
