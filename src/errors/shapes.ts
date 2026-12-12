@@ -78,6 +78,23 @@ const SHAPE_RULES: ShapeRule[] = [
     }),
   },
   {
+    // numpy 2 for a @ b: only the two sizes that disagree, no shapes.
+    re: /matmul: Input operand \d+ has a mismatch in its core dimension \d+.*\(size (\d+) is different from (\d+)\)/,
+    build: (m) => ({
+      title: "Matrix multiplication: the inner sizes do not match",
+      body: [
+        `For A @ B the number of columns of A must equal the number of rows of B. Here that is ${g(m, 2)} against ${g(m, 1)}.`,
+      ],
+      facts: [
+        { label: "Columns of A", value: g(m, 2) },
+        { label: "Rows of B", value: g(m, 1) },
+      ],
+      todo: [
+        "Print A.shape and B.shape before this line. Transpose one of them (.T) or check which axis holds the features.",
+      ],
+    }),
+  },
+  {
     re: /mat1 and mat2 shapes cannot be multiplied \((\d+)x(\d+) and (\d+)x(\d+)\)/,
     build: (m) => ({
       title: `A Linear layer expected ${g(m, 3)} input features but got ${g(m, 2)}`,

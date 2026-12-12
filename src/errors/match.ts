@@ -10,40 +10,75 @@ import { userFrame } from "./frames";
 import {
   badIndex,
   divisionByZero,
+  interrupted,
   missingKey,
   missingModule,
   noneUsed,
   recursion,
   undefinedName,
 } from "./library";
-import { missingFile } from "./libraryFiles";
+import { ambiguousTruth, hasNan, textEncoding } from "./libraryData";
+import { fileMode, missingFile } from "./libraryFiles";
+import { badImportName, shadowedModule } from "./libraryImports";
+import { emptySequence, notInList, unpacking } from "./libraryLists";
 import { deviceMismatch, dtypeMismatch, outOfMemory, tensorConversion } from "./libraryMl";
 import { badAttribute, eof, syntax } from "./librarySyntax";
+import {
+  badSubscript,
+  immutable,
+  listConcat,
+  notAList,
+  notCallable,
+  unhashable,
+  wholeNumber,
+} from "./libraryTypes";
 import { badArity, badNumber, badTypes } from "./libraryValues";
 import { shapeMismatch } from "./shapes";
 import type { ErrorContext, Explanation, LibraryEntry, ProbeFs } from "./types";
 
-/** Most specific first: the ML entries key on message text, the rest on type. */
+/**
+ * Most specific first: the ML entries key on message text, the rest on type.
+ * Within one exception type the order matters too: the file hiding a module
+ * comes before the wrong attribute it causes, an empty dictionary before a
+ * missing key, None before every other TypeError.
+ */
 export const LIBRARY: readonly LibraryEntry[] = [
   outOfMemory,
   shapeMismatch,
   deviceMismatch,
   tensorConversion,
   dtypeMismatch,
+  ambiguousTruth,
+  hasNan,
   missingModule,
+  shadowedModule,
+  badImportName,
   missingFile,
+  fileMode,
+  textEncoding,
   undefinedName,
+  emptySequence,
   missingKey,
   badIndex,
   noneUsed,
   divisionByZero,
   recursion,
+  interrupted,
   syntax,
   eof,
   badAttribute,
   badNumber,
+  unpacking,
+  notInList,
   badTypes,
   badArity,
+  wholeNumber,
+  notCallable,
+  badSubscript,
+  notAList,
+  listConcat,
+  unhashable,
+  immutable,
 ];
 
 export interface Match {

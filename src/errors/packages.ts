@@ -137,3 +137,112 @@ export function packageFor(moduleName: string): PackageGuess {
   if (STDLIB.has(top)) return { module: top, packageName: null, known: true };
   return { module: top, packageName: top.replace(/_/g, "-"), known: false };
 }
+
+/**
+ * Modules that come with Python and that a first project is most likely to
+ * name a file after (`random.py`, `turtle.py`) or to misspell (`ramdom`).
+ */
+const STDLIB_COMMON = new Set([
+  "random",
+  "math",
+  "turtle",
+  "time",
+  "datetime",
+  "calendar",
+  "string",
+  "csv",
+  "json",
+  "os",
+  "sys",
+  "re",
+  "statistics",
+  "collections",
+  "itertools",
+  "functools",
+  "pathlib",
+  "shutil",
+  "glob",
+  "copy",
+  "pickle",
+  "decimal",
+  "fractions",
+  "typing",
+  "types",
+  "enum",
+  "dataclasses",
+  "queue",
+  "socket",
+  "email",
+  "html",
+  "http",
+  "urllib",
+  "logging",
+  "unittest",
+  "test",
+  "code",
+  "token",
+  "numbers",
+  "operator",
+  "secrets",
+  "select",
+  "signal",
+  "struct",
+  "array",
+  "abc",
+  "io",
+  "tkinter",
+  "sqlite3",
+  "threading",
+  "subprocess",
+  "argparse",
+  "platform",
+  "keyword",
+  "textwrap",
+  "webbrowser",
+  "zipfile",
+]);
+
+/**
+ * Is `name` a module that exists apart from the student's own files: one
+ * that comes with Python, or a package in the table above? A file of the
+ * student's with that name hides the real one.
+ */
+export function isRealModule(name: string): boolean {
+  return STDLIB_COMMON.has(name) || STDLIB.has(name) || KNOWN[name] !== undefined;
+}
+
+/** Edit distance, stopping early once it is certain to exceed `max`. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const swap = (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      current.push(Math.min(swap, (previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1));
+    }
+    previous = current;
+  }
+  return previous[b.length] ?? max + 1;
+}
+
+/**
+ * The real module a misspelled import most likely meant (`numpyy` is
+ * `numpy`, `ramdom` is `random`), or null. Short names get no guess: three
+ * letters are within two edits of too many things.
+ */
+export function closestModule(name: string): string | null {
+  if (name.length < 4 || isRealModule(name)) return null;
+  const max = name.length >= 6 ? 2 : 1;
+  let best: string | null = null;
+  let bestDistance = max + 1;
+  for (const candidate of [...STDLIB_COMMON, ...Object.keys(KNOWN)]) {
+    if (candidate.includes(".") || candidate.length < 4) continue;
+    const d = candidate.toLowerCase() === name.toLowerCase() ? 0 : distance(name, candidate, max);
+    if (d < bestDistance) {
+      best = candidate;
+      bestDistance = d;
+    }
+  }
+  return best;
+}

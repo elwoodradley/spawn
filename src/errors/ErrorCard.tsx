@@ -1,6 +1,6 @@
 /**
  * The card under a traceback: a plain-words title, a short explanation, the
- * facts pulled from the message, what to do, and buttons that name exactly
+ * facts pulled from the message, what to do, and buttons that show exactly
  * what they will run. One card per error, dismissible; the setting
  * `output.explainErrors` turns them all off.
  *
@@ -101,14 +101,19 @@ function ActionButton(props: { action: ResolvedAction }) {
   };
   return (
     <span class="sp-error-card__action">
-      <button
-        class="sp-error-card__button"
-        title={props.action.title}
-        disabled={busy() || installing() !== null}
-        onClick={() => void run()}
-      >
-        {busy() ? "Running…" : props.action.label}
-      </button>
+      <span class="sp-error-card__run">
+        <button
+          class="sp-error-card__button"
+          title={props.action.title}
+          disabled={busy() || installing() !== null}
+          onClick={() => void run()}
+        >
+          {busy() ? "Running…" : props.action.label}
+        </button>
+        <Show when={props.action.command}>
+          <span class="sp-error-card__command mono">This runs: {props.action.command}</span>
+        </Show>
+      </span>
       <Show when={result()}>
         <span class="sp-error-card__result">{result()}</span>
       </Show>

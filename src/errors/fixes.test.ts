@@ -51,9 +51,8 @@ const SPEC = { kind: "install" as const, packageName: "numpy", moduleName: "nump
 describe("the Install button", () => {
   it("runs the command its label names", async () => {
     const [action] = await resolveActions([SPEC], CTX);
-    expect(action?.label).toBe(
-      "Install numpy · runs uv pip install --python /home/me/a/.venv/bin/python numpy",
-    );
+    expect(action?.label).toBe("Install numpy");
+    expect(action?.command).toBe("uv pip install --python /home/me/a/.venv/bin/python numpy");
     expect(await action?.run()).toBe("Installed numpy. Run again.");
     expect(spawned.pop()?.args).toContain("/home/me/a/.venv/bin/python");
   });

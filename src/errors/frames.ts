@@ -4,8 +4,13 @@ import type { CroakFrame } from "../spawn/croak";
 const LIBRARY_PATH =
   /site-packages|dist-packages|[\\/]lib[\\/]python3(?:\.\d+)?[\\/]|[\\/]Lib[\\/]|[\\/]usr[\\/]lib[\\/]python|frozen importlib/;
 
+/** Is this path inside Python itself or an installed package? */
+export function isLibraryPath(path: string): boolean {
+  return LIBRARY_PATH.test(path);
+}
+
 export function isUserFrame(frame: CroakFrame): boolean {
-  return !frame.file.startsWith("<") && !LIBRARY_PATH.test(frame.file);
+  return !frame.file.startsWith("<") && !isLibraryPath(frame.file);
 }
 
 /** The innermost frame in the user's code: where to point. */

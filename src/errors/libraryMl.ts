@@ -49,6 +49,18 @@ const deviceMismatch = define<Devices>({
         detail: "The layer's weights and the data given to it are on different devices.",
       };
     }
+    // Apple GPUs word it per argument.
+    const argument = /Tensor for argument (\w+) is on (\w+) but expected on (\w+)/.exec(message);
+    if (argument) {
+      return {
+        facts: [
+          { label: `The ${g(argument, 1)} is on`, value: g(argument, 2) },
+          { label: "The layer expected it on", value: g(argument, 3) },
+        ],
+        detail:
+          "Usually the model was moved with .to(device) and a batch was not, or the other way round.",
+      };
+    }
     return null;
   },
   describe: ({ facts, detail }) => ({
@@ -152,6 +164,12 @@ const dtypeMismatch = define<Dtype>({
     if (a) return dtypePair(g(a, 1), g(a, 2));
     const b = /Found dtype (\w+) but expected (\w+)/.exec(message);
     if (b) return dtypePair(g(b, 2), g(b, 1));
+    // Current torch: data that is not Float handed to a Linear layer.
+    const same = /must have the same dtype, but got (\w+) and (\w+)/.exec(message);
+    if (same) return dtypePair("Float", g(same, 1) === "Float" ? g(same, 2) : g(same, 1));
+    // Current torch: float labels handed to CrossEntropyLoss.
+    const target = /expected target dtype to be Long or Byte, but got (\w+)/.exec(message);
+    if (target) return dtypePair("Long", g(target, 1));
     const c = /"?(\w+)"? not implemented for '(\w+)'/.exec(message);
     if (c) {
       const kernel = g(c, 1);
