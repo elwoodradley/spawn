@@ -3,7 +3,7 @@
  * a `\r` rewrite touches one text node; nothing else re-renders. A find
  * query highlights hits (and can hide the rest); timestamps add a gutter.
  */
-import { For, Show, type JSX } from "solid-js";
+import { createSelector, For, Show, type JSX } from "solid-js";
 
 import { settings } from "../app/settings";
 import { openFile } from "../app/state";
@@ -26,6 +26,9 @@ export interface OutputLinesProps {
 export default function OutputLines(props: OutputLinesProps) {
   const query = () => props.query ?? "";
   const visible = (line: OutputLine) => !props.filterOnly || lineMatches(line.text, query());
+  // One row asks at a time: with a selector only the row that starts or
+  // stops asking re-renders, not all ten thousand.
+  const isAsking = createSelector(() => props.promptLine ?? null);
   return (
     <div class="sp-output__lines mono" role="log" aria-live="polite">
       <For each={props.lines}>
@@ -35,9 +38,14 @@ export default function OutputLines(props: OutputLinesProps) {
               line={line}
               query={query()}
               timestamps={props.timestamps ?? false}
-              asking={props.promptLine === line.id}
+              asking={isAsking(line.id)}
             />
-            <TracebackCard lines={props.lines} index={index()} />
+            {/* Only a traceback line can end a traceback. Gating here keeps
+                ordinary rows from watching their own position, which changes
+                for every row on every frame once the line cap is reached. */}
+            <Show when={line.stream === "croak"}>
+              <TracebackCard lines={props.lines} index={index()} />
+            </Show>
           </Show>
         )}
       </For>

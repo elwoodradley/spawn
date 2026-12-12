@@ -125,6 +125,13 @@ function onMessage(line: string): void {
       const p = pending.get(msg.id);
       pending.delete(msg.id);
       p?.resolveResult?.(msg.data ?? null);
+      // An exec is answered with `done`. A bare `result` for one means the
+      // console gave up on it; treat it as finished and failed, or the
+      // console would read "busy" for ever.
+      if (p?.resolveDone) {
+        p.resolveDone({ exec: msg.id, ok: false, durationMs: 0 });
+        setPoolStatus([...pending.values()].some((q) => q.resolveDone) ? "busy" : "idle");
+      }
       break;
     }
     case "croak":

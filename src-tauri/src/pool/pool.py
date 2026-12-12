@@ -882,6 +882,7 @@ class Pool:
         self.current_id: int | None = None
         self.changed: set[str] = set()
         self.main_thread = threading.get_ident()
+        self.interruptible = False
 
     def builtins(self) -> dict:
         """A builtins copy whose __import__ notices matplotlib arriving."""
@@ -900,23 +901,29 @@ class Pool:
         return table
 
     def interrupt(self) -> None:
-        """Raise KeyboardInterrupt in the main thread from the reader thread."""
-        import ctypes
-
+        """Ask the main thread to stop the running cell (called from the
+        reader thread). Goes through SIGINT and `on_sigint`, the same path a
+        real SIGINT from SPAWN takes, so the two can never add up to two
+        KeyboardInterrupts for one press."""
         if self.current_id is None:
             return
         if os.name == "nt":
-            # SPAWN cannot send SIGINT on Windows, and an async exception
-            # waits for the next bytecode, so a blocking time.sleep() would
-            # ignore it. Raising SIGINT here runs Python's C handler, which
-            # also sets the event that wakes the main thread's sleep. Only
-            # one of the two: a second KeyboardInterrupt would land in the
-            # handler of the first and swallow the "interrupted" message.
+            # SPAWN cannot send SIGINT on Windows. Raising it here runs the
+            # handler and also sets the event that wakes a blocking sleep.
             signal.raise_signal(signal.SIGINT)
             return
-        ctypes.pythonapi.PyThreadState_SetAsyncExc(
-            ctypes.c_ulong(self.main_thread), ctypes.py_object(KeyboardInterrupt)
-        )
+        signal.pthread_kill(self.main_thread, signal.SIGINT)
+
+    def on_sigint(self, *_args) -> None:
+        """SIGINT handler. Only a cell that is actually running may be
+        interrupted, and only once: an interrupt that arrives while idle, or
+        while a finished cell's results are being sent, must not be raised
+        into the kernel's own code. That is what used to leave the console
+        "busy" for ever, or kill it along with every variable."""
+        if not self.interruptible:
+            return
+        self.interruptible = False
+        raise KeyboardInterrupt
 
     # protocol out ------------------------------------------------------------
 
@@ -941,18 +948,23 @@ class Pool:
         try:
             self.displays.configure_matplotlib()
             self.displays.install_show_hook()
+            self.interruptible = True
             self.run(code, file, start)
+            self.interruptible = False
         except KeyboardInterrupt:
+            self.interruptible = False
             ok = False
             self.emit_display({"kind": "error", "type": "KeyboardInterrupt", "message": "interrupted", "traceback": "KeyboardInterrupt: interrupted by SPAWN"})
         except BaseException as err:  # noqa: BLE001 - anything the code raised
+            self.interruptible = False
             ok = False
             self.emit_display(self.error_payload(err))
         finally:
+            self.interruptible = False
             try:
                 self.displays.install_show_hook()
                 self.displays.harvest_figures()
-            except Exception:
+            except BaseException:  # noqa: BLE001 - `done` must always be sent
                 pass
             sys.stdout.flush()
             sys.stderr.flush()
@@ -1172,6 +1184,10 @@ def main() -> None:
 
     threading.Thread(target=reader, name="spawn-pool-reader", daemon=True).start()
 
+    # Every interrupt, from SPAWN's signal or from the socket, goes through
+    # one handler that knows whether a cell is running.
+    signal.signal(signal.SIGINT, pool.on_sigint)
+
     if hasattr(signal, "SIGBREAK"):
         # Windows: a CTRL_BREAK (from a terminal, say) behaves like SIGINT.
         signal.signal(signal.SIGBREAK, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
@@ -1209,7 +1225,13 @@ def main() -> None:
             else:
                 link.send({"id": rid, "event": "result", "data": None})
         except KeyboardInterrupt:
-            if rid is not None:
+            pool.interruptible = False
+            if op == "exec":
+                # Should not happen any more; if it does, finish the exec
+                # properly so the console does not stay busy.
+                pool.current_id = None
+                link.send({"id": rid, "event": "done", "ok": False, "durationMs": 0})
+            elif rid is not None:
                 link.send({"id": rid, "event": "result", "data": None})
         except Exception as err:  # never let a protocol bug take the pool down
             link.send({"id": rid, "event": "result", "data": None, "error": f"{type(err).__name__}: {err}"})
