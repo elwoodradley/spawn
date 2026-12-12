@@ -64,6 +64,18 @@
   display: none;
 }
 
+/* A size saved on a taller or wider window must not squeeze the code to
+   nothing on a smaller one (tiling window managers resize freely). */
+.sp-work:not(.is-side) > .sp-output-area {
+  max-height: 80%;
+}
+.sp-work.is-side > .sp-output-area {
+  max-width: 80%;
+}
+.sp-sidebar {
+  max-width: 60%;
+}
+
 .sp-output-area {
   flex: none;
   min-height: 0;

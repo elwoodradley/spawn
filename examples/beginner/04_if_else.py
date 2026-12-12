@@ -3,6 +3,7 @@
 # if runs some lines only when something is true.
 # elif means "otherwise, if". else means "otherwise".
 # The lines that belong to each one are indented (moved right).
+# < means "is less than".
 
 temperature = float(input("What is the temperature in °C? "))
 

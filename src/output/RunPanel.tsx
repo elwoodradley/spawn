@@ -16,7 +16,7 @@ import {
 
 import { settings } from "../app/settings";
 import { baseName } from "../ipc";
-import { elapsedMs, metrics, spawnCommand, spawnStatus } from "../spawn/controller";
+import { elapsedMs, metrics, outcome, spawnCommand, spawnStatus } from "../spawn/controller";
 import { analyzeHealth, type Finding } from "../spawn/health";
 import { groupSeries, reuseGroups, type ChartGroup } from "../spawn/pairs";
 import { promote } from "../spawn/promote";
@@ -172,7 +172,13 @@ export default function RunPanel() {
               </div>
               <span class="sp-run__eta mono">
                 {percent()}% ·{" "}
-                {spawnStatus() === "running" ? `eta ${formatDuration(eta())}` : "done"}
+                {spawnStatus() === "running"
+                  ? `about ${formatDuration(eta())} left`
+                  : outcome() === "croak"
+                    ? "ended with an error"
+                    : outcome() === "stopped"
+                      ? "stopped"
+                      : "finished"}
               </span>
             </div>
           )}
@@ -255,7 +261,7 @@ export default function RunPanel() {
       </Show>
       <Show when={metrics.patternErrors().length > 0}>
         <p class="sp-run__error">
-          Custom pattern problem:{" "}
+          A custom metric in Settings is not valid:{" "}
           {metrics
             .patternErrors()
             .map((e) => `${e.name} (${e.message})`)
@@ -266,11 +272,11 @@ export default function RunPanel() {
         when={groups().length > 0}
         fallback={
           <div class="sp-run__empty">
-            <p>No metrics yet.</p>
+            <p>Nothing to chart yet.</p>
             <p class="sp-run__hint">
-              Print <code>loss: 0.234</code>, <code>epoch 3/10</code>, or use tqdm and they show up
-              here while the program runs. <code>val_loss</code> lands on the same chart as{" "}
-              <code>loss</code>. Add your own patterns in Settings.
+              Numbers your program prints again and again are drawn here as it runs, for example{" "}
+              <code>loss: 0.234</code> or <code>epoch 3/10</code>. Three values make a line.{" "}
+              <code>val_loss</code> lands on the same chart as <code>loss</code>.
             </p>
           </div>
         }

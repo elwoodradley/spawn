@@ -24,7 +24,7 @@ import {
   spawnCommand,
   spawnStatus,
 } from "../spawn/controller";
-import { hasCurve, isMetricName } from "../spawn/metrics";
+import { CURVE_MIN_POINTS, hasCurve, isMetricName } from "../spawn/metrics";
 import { DEFAULT_MAX_LINES } from "../spawn/output";
 import { showContextMenu } from "../ui/ContextMenu";
 import Character, { characterForRun } from "../ui/Character";
@@ -167,7 +167,12 @@ export default function OutputPanel() {
       <header class="sp-output__header">
         <div class="sp-output__tabs" role="tablist">
           <TabButton id="output" label="Output" current={tab()} />
-          <TabButton id="run" label="Metrics" current={tab()} badge={metrics.series.length} />
+          <TabButton
+            id="run"
+            label="Metrics"
+            current={tab()}
+            badge={metrics.series.filter((s) => s.points.length >= CURVE_MIN_POINTS).length}
+          />
           <TabButton id="check" label="Check" current={tab()} />
         </div>
         <Show
