@@ -42,6 +42,10 @@ export const WRITE_CALLEES = new Set([
   "mkdir",
   "save_pretrained",
 ]);
+/** These only ask whether a path is there; a missing file is what the program is checking for. */
+export const GUARD_CALLEES = new Set(["exists", "isfile", "isdir"]);
+/** Modules whose `open` does not read a local file by name. */
+export const NOT_FILE_OPENERS = new Set(["webbrowser"]);
 /** `load` and `save` are only paths for these libraries (spacy.load is a model name). */
 export const PATH_LIBS = new Set(["np", "numpy", "torch", "joblib", "pickle", "jnp"]);
 export const JOIN_LIKE = new Set(["join", "Path", "PurePath", "PosixPath", "WindowsPath"]);

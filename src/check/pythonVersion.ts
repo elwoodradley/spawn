@@ -101,10 +101,30 @@ export function satisfies(version: string, spec: string): boolean | null {
   return ok;
 }
 
-/** `requires-python = ">=3.11"` in the `[project]` table. */
+/**
+ * `requires-python = ">=3.11"` in the `[project]` table. The same key in
+ * another table (`[tool.something]`) belongs to that tool and is ignored;
+ * a file with no table headers at all is read as if it were `[project]`.
+ */
 export function requiresPythonFrom(pyproject: string): string | null {
-  const match = /^\s*requires-python\s*=\s*["']([^"']+)["']/m.exec(pyproject);
-  return match?.[1]?.trim() ?? null;
+  let table: string | null = null;
+  for (const line of pyproject.split(/\r?\n/)) {
+    const header = /^\s*\[+\s*([^\]]+?)\s*\]+\s*(#.*)?$/.exec(line);
+    if (header) {
+      table = header[1] ?? "";
+      continue;
+    }
+    if (table !== null && table !== "project") continue;
+    const match = /^\s*requires-python\s*=\s*["']([^"']+)["']/.exec(line);
+    if (match?.[1]) return match[1].trim();
+  }
+  return null;
+}
+
+/** `>=3.11` → `3.11 or newer`; anything else is shown as the file wrote it. */
+export function describeNeed(display: string): string {
+  const atLeast = /^>=\s*v?(\d+(?:\.\d+)*)$/.exec(display.trim());
+  return atLeast ? `${atLeast[1]} or newer` : display;
 }
 
 /**
@@ -154,7 +174,7 @@ export function pythonVersionItem(
       id: "python",
       state: "skip",
       title: `${title}: the project does not say which Python it needs`,
-      hint: "Add requires-python to pyproject.toml or a .python-version file to have this checked.",
+      hint: "Nothing to check unless your course says which Python version to use.",
     };
   }
   const where = `${expectation.display} (${expectation.source})`;
@@ -162,8 +182,8 @@ export function pythonVersionItem(
     return {
       id: "python",
       state: "warn",
-      title: `${title}: could not read the interpreter's version`,
-      hint: `The course expects ${where}. Choose an interpreter with Select Python Interpreter.`,
+      title: `${title}: SPAWN could not find out which Python version is selected`,
+      hint: `This project needs Python ${describeNeed(expectation.display)} (from ${expectation.source}). Choose a Python with Select Python Interpreter.`,
       action: { label: "Select Python Interpreter", command: "metamorphosis.open" },
     };
   }
@@ -173,7 +193,7 @@ export function pythonVersionItem(
       id: "python",
       state: "warn",
       title: `${title}: could not understand "${expectation.display}"`,
-      hint: `SPAWN reads specifiers such as >=3.11 or 3.11 from ${expectation.source}. You are running ${version}.`,
+      hint: `SPAWN understands versions written like >=3.11 or 3.11 in ${expectation.source}. The selected Python is ${version}.`,
     };
   }
   if (ok) {
@@ -182,8 +202,8 @@ export function pythonVersionItem(
   return {
     id: "python",
     state: "fail",
-    title: `Course expects Python ${expectation.display} but you are running ${version}`,
-    hint: `Pick a matching interpreter with Select Python Interpreter (expected from ${expectation.source}).`,
+    title: `This project needs Python ${describeNeed(expectation.display)}; the selected Python is ${version}`,
+    hint: `Pick a matching Python with Select Python Interpreter (the version comes from ${expectation.source}).`,
     action: { label: "Select Python Interpreter", command: "metamorphosis.open" },
   };
 }

@@ -28,6 +28,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sp-check__note {
+  color: var(--sp-color-fg-muted);
+}
 .sp-check__spacer {
   flex: 1;
 }

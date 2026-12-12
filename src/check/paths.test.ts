@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyPath, isAbsolutePath, pathsItem, scanPaths } from "./paths";
-import { looksLikePath, tokenize } from "./pathScan";
+import { classifyPath, creationOf, isAbsolutePath, pathsItem, scanPaths } from "./paths";
+import { insideTry, looksLikePath, tokenize } from "./pathScan";
 
 const src = (...lines: string[]) => lines.join("\n") + "\n";
 
@@ -209,5 +209,182 @@ describe("pathsItem", () => {
     expect(item.state).toBe("fail");
     expect(item.title).toBe("1 file path of 3 will not be found when the program runs");
     expect(item.rows).toHaveLength(3);
+  });
+});
+
+describe("paths the program deals with itself", () => {
+  const ctx = { file: "/hw/main.py", cwdLabel: "hw/", otherLabel: null };
+  const missing = { fromCwd: false, fromOther: null };
+  /** Scan, then classify every path as if nothing existed on disk yet. */
+  const rowsFor = (...lines: string[]) => {
+    const refs = scanPaths(src(...lines));
+    return refs.map((ref) => classifyPath(ref, missing, ctx, creationOf(ref, refs)));
+  };
+
+  it("passes a file that is written and then read with open", () => {
+    const rows = rowsFor(
+      'with open("scores.txt", "w") as f:',
+      '    f.write("1")',
+      'print(open("scores.txt").read())',
+    );
+    expect(rows.map((r) => r.state)).toEqual(["pass", "pass"]);
+    expect(rows[1]?.text).toBe(
+      "scores.txt in open(…): not there yet; the program creates it on line 1.",
+    );
+  });
+
+  it("passes to_csv followed by read_csv, and a folder made with os.makedirs", () => {
+    const refs = scanPaths(
+      src(
+        'os.makedirs("out", exist_ok=True)',
+        'df.to_csv("out/a.csv")',
+        'again = pd.read_csv("out/a.csv")',
+        'names = os.listdir("out")',
+      ),
+    );
+    expect(refs.map((r) => [r.path, r.use])).toEqual([
+      ["out", "write"],
+      ["out/a.csv", "write"],
+      ["out/a.csv", "read"],
+      ["out", "read"],
+    ]);
+    const rows = refs.map((ref) => classifyPath(ref, missing, ctx, creationOf(ref, refs)));
+    expect(rows.map((r) => r.state)).toEqual(["pass", "pass", "pass", "pass"]);
+    expect(rows[2]?.text).toBe(
+      "out/a.csv in pd.read_csv(…): not there yet; the program creates it on line 2.",
+    );
+    expect(rows[3]?.text).toContain("the program creates it on line 1.");
+  });
+
+  it("only warns when the line that creates the file comes after the line that reads it", () => {
+    const rows = rowsFor('old = open("best.txt").read()', 'open("best.txt", "w").write(old)');
+    expect(rows.map((r) => r.state)).toEqual(["warn", "pass"]);
+    expect(rows[0]?.text).toContain("The program creates it on line 2, further down.");
+  });
+
+  it("still fails a read of a file that nothing creates", () => {
+    const rows = rowsFor('open("out.txt", "w")', 'open("in.txt")');
+    expect(rows.map((r) => r.state)).toEqual(["pass", "fail"]);
+    expect(rows[1]?.text).toBe(
+      "in.txt in open(…): file not found from hw/. Python will stop here with FileNotFoundError unless the file is created first.",
+    );
+  });
+
+  it("does not flag an existence guard, nor the read it protects", () => {
+    for (const guard of ["os.path.exists", "os.path.isfile", "os.path.isdir"]) {
+      const refs = scanPaths(src(`if ${guard}("save.txt"):`, "    pass"));
+      expect(refs, guard).toEqual([
+        { path: "save.txt", line: 1, use: "read", via: guard, guarded: true },
+      ]);
+      const row = classifyPath(refs[0]!, missing, ctx);
+      expect(row.state, guard).toBe("pass");
+      expect(row.text, guard).toBe(
+        `save.txt in ${guard}(…): not there now; the program checks whether it exists first.`,
+      );
+    }
+    const rows = rowsFor('if os.path.exists("save.txt"):', '    data = open("save.txt").read()');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.state).toBe("pass");
+    expect(rows[0]?.link?.line).toBe(2);
+  });
+
+  it("treats Path(...).exists() and a guarded os.path.join the same way", () => {
+    expect(rowsFor('if Path("save.txt").exists():', "    pass").map((r) => r.state)).toEqual([
+      "pass",
+    ]);
+    expect(rowsFor('if Path("data").is_dir():', "    pass").map((r) => r.state)).toEqual(["pass"]);
+    expect(
+      rowsFor('if os.path.isfile(os.path.join("data", "x.csv")):', "    pass").map((r) => r.state),
+    ).toEqual(["pass"]);
+    // Without the question, the same Path is still an ordinary read.
+    expect(rowsFor('text = Path("save.txt").read_text()').map((r) => r.state)).toEqual(["fail"]);
+  });
+
+  it("downgrades a read inside a try block to a warning", () => {
+    const refs = scanPaths(
+      src(
+        "try:",
+        '    with open("highscore.txt") as f:',
+        "        best = int(f.read())",
+        "except FileNotFoundError:",
+        "    best = 0",
+        '    log = open("log.txt")',
+        'after = open("after.txt")',
+      ),
+    );
+    expect(refs.map((r) => [r.path, r.inTry ?? false])).toEqual([
+      ["highscore.txt", true],
+      ["log.txt", false],
+      ["after.txt", false],
+    ]);
+    const rows = refs.map((ref) => classifyPath(ref, missing, ctx));
+    expect(rows.map((r) => r.state)).toEqual(["warn", "fail", "fail"]);
+    expect(rows[0]?.text).toBe(
+      "highscore.txt in open(…): not found from hw/; fine if the program handles a missing file.",
+    );
+  });
+
+  it("finds the try block through nested blocks and multi-line calls", () => {
+    const lines = [
+      "def load():",
+      "    try:",
+      "        if True:",
+      "            df = pd.read_csv(",
+      '                "data.csv",',
+      "            )",
+      "    except OSError:",
+      "        pass",
+      "    else:",
+      '        open("x.txt")',
+    ];
+    expect(insideTry(lines, 5)).toBe(true);
+    expect(insideTry(lines, 8)).toBe(false);
+    expect(insideTry(lines, 10)).toBe(false);
+    expect(insideTry(lines, 1)).toBe(false);
+  });
+
+  it("does not know what open does when the mode is not written out", () => {
+    const refs = scanPaths(
+      src('open("out.txt", mode)', 'open("log.txt", mode=m)', 'open("in.txt", encoding="utf-8")'),
+    );
+    expect(refs.map((r) => [r.path, r.use])).toEqual([
+      ["out.txt", "unknown"],
+      ["log.txt", "unknown"],
+      ["in.txt", "read"],
+    ]);
+    const row = classifyPath(refs[0]!, missing, ctx);
+    expect(row.state).toBe("warn");
+    expect(row.text).toBe(
+      "out.txt in open(…): not found from hw/. Fine if the program creates it first; otherwise check the spelling.",
+    );
+  });
+
+  it("does not flag webbrowser.open", () => {
+    expect(scanPaths(src("import webbrowser", 'webbrowser.open("report.html")'))).toEqual([]);
+    expect(scanPaths(src('Image.open("cat.png")')).map((r) => r.use)).toEqual(["read"]);
+  });
+
+  it("ignores text that is compared or used as a dictionary key", () => {
+    const refs = scanPaths(
+      src(
+        'if name == "notes.txt":',
+        "    pass",
+        'if "a.csv" != name:',
+        "    pass",
+        'sizes = {"a.txt": 1, "b.txt": 2}',
+        'DATA = "data.csv"',
+      ),
+    );
+    expect(refs).toEqual([{ path: "data.csv", line: 6, use: "unknown", via: null }]);
+  });
+
+  it("warns, not fails, when a guarded path exists only from the other folder", () => {
+    const both = { file: "/hw/src/main.py", cwdLabel: "src/", otherLabel: "hw/" };
+    const refs = scanPaths(src('if os.path.exists("data/x.csv"):', '    open("data/x.csv")'));
+    const row = classifyPath(refs[0]!, { fromCwd: false, fromOther: true }, both);
+    expect(row.state).toBe("warn");
+    expect(row.text).toBe(
+      "data/x.csv in open(…): not found from src/, but it exists from hw/. The program starts in src/, so it looks for the file there. Move the file, or change where programs start in Settings › Run.",
+    );
   });
 });

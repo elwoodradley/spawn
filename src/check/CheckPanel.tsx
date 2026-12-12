@@ -11,7 +11,14 @@ import { activeFilePath, openFile } from "../app/state";
 import { baseName } from "../ipc";
 import "./CheckPanel.css";
 import type { CheckItem, CheckRow, CheckState } from "./model";
-import { cancelCheck, checkItems, checkStatus, checkSummary, checkedFile } from "./runner";
+import {
+  cancelCheck,
+  checkItems,
+  checkStatus,
+  checkSummary,
+  checkedFile,
+  checkedSavedOnly,
+} from "./runner";
 
 const GLYPH: Record<CheckState, string> = {
   pass: "✓",
@@ -119,6 +126,14 @@ export default function CheckPanel() {
         </span>
         <Show when={checkedFile()}>
           {(file) => <span class="sp-check__file mono">{baseName(file())}</span>}
+        </Show>
+        <Show when={checkedSavedOnly()}>
+          <span
+            class="sp-check__note"
+            title="Your unsaved changes were not checked, because “Save all files before running” is off in Settings › Run. Save and check again to include them."
+          >
+            Checked the last saved version.
+          </span>
         </Show>
         <span class="sp-check__spacer" />
         <Show

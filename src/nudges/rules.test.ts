@@ -44,11 +44,15 @@ describe("evaluateNudges", () => {
     const vars = [v({ name: "t", type: "Tensor", device: "cpu" })];
     expect(
       evaluateNudges({ variables: vars, ml: ml("mps"), memory: null }).map((n) => n.message),
-    ).toEqual(["This run is on CPU. MPS is available and would be much faster."]);
+    ).toEqual([
+      'Your tensors are on the CPU, but this computer has a GPU that would be much faster. Move the model and each batch with .to("mps").',
+    ]);
     expect(
       evaluateNudges({ variables: vars, ml: ml("cuda", "NVIDIA RTX 4090"), memory: null })[0]
         ?.message,
-    ).toBe("This run is on CPU. CUDA (NVIDIA RTX 4090) is available and would be much faster.");
+    ).toBe(
+      'Your tensors are on the CPU, but this computer has a GPU (NVIDIA RTX 4090) that would be much faster. Move the model and each batch with .to("cuda").',
+    );
   });
 
   it("stays quiet when the tensors already use the accelerator, or there is none", () => {
@@ -84,7 +88,7 @@ describe("evaluateNudges", () => {
       memory: memory(24, 8),
     });
     expect(out.map((n) => n.message)).toEqual([
-      "The array data is 7 GB, and this machine has 24 GB.",
+      "The array data takes 7 GB of this computer's 24 GB of memory. If things get slow, work with a smaller part of it, or free it with del data.",
     ]);
     expect(out[0]?.id).toBe("big-variable:data");
   });
@@ -96,14 +100,18 @@ describe("evaluateNudges", () => {
         ml: null,
         memory: memory(24, 8),
       })[0]?.message,
-    ).toBe("The tensor x is 7 GB, and this machine has 24 GB.");
+    ).toBe(
+      "The tensor x takes 7 GB of this computer's 24 GB of memory. If things get slow, work with a smaller part of it, or free it with del x.",
+    );
     expect(
       evaluateNudges({
         variables: [v({ name: "df", type: "DataFrame", shape: [1, 1], dtype: null, size: 7 * GB })],
         ml: null,
         memory: memory(24, 8),
       })[0]?.message,
-    ).toBe("The DataFrame df is 7 GB, and this machine has 24 GB.");
+    ).toBe(
+      "The DataFrame df takes 7 GB of this computer's 24 GB of memory. If things get slow, load fewer rows, or free it with del df.",
+    );
   });
 
   it("adds up variables that together pass 60% of RAM", () => {
@@ -114,14 +122,16 @@ describe("evaluateNudges", () => {
     ];
     const out = evaluateNudges({ variables: vars, ml: null, memory: memory(24, 2) });
     expect(out.map((n) => n.id)).toEqual(["big-total", "console-heavy"]);
-    expect(out[0]?.message).toBe("Your variables hold 15 GB together, and this machine has 24 GB.");
+    expect(out[0]?.message).toBe(
+      "Your variables take 15 GB of this computer's 24 GB of memory together.",
+    );
   });
 
   it("suggests a restart when the console holds most of what is left", () => {
     const vars = [v({ name: "a", size: 5 * GB }), v({ name: "b", size: 5 * GB })];
     const out = evaluateNudges({ variables: vars, ml: null, memory: memory(64, 50) });
     expect(out.map((n) => n.message)).toEqual([
-      "The console holds 10 GB of arrays; restart it to free memory if you are done with them.",
+      "The Interactive Console is holding 10 GB of data. If you are finished with it, restart the console to free that memory.",
     ]);
   });
 

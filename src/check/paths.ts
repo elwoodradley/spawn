@@ -7,6 +7,10 @@
  * file's folder) is the classic "works for me, fails for the grader" bug
  * (red); one found nowhere is red for a known read and yellow when the
  * literal merely looked like a path. Writes are green unless absolute.
+ *
+ * A missing file is not an alarm when the program deals with it: a file it
+ * writes itself, a path it asks about first (`os.path.exists`), or a read
+ * inside a `try:` block.
  */
 import type { CheckItem, CheckRow } from "./model";
 import { plural, worstState } from "./model";
@@ -28,11 +32,31 @@ export interface PathContext {
   otherLabel: string | null;
 }
 
+/** Where the program itself writes a path that it also reads. */
+export interface PathCreation {
+  /** 1-based line of the write. */
+  line: number;
+}
+
+/** The write that creates `ref`'s path, when the program has one. */
+export function creationOf(ref: PathRef, refs: readonly PathRef[]): PathCreation | null {
+  if (ref.use === "write") return null;
+  const writes = refs.filter((r) => r.use === "write" && r.path === ref.path);
+  // Prefer a write above the read: that is the one that runs first.
+  const write = writes.find((r) => r.line <= ref.line) ?? writes[0];
+  return write ? { line: write.line } : null;
+}
+
 export function isAbsolutePath(path: string): boolean {
   return /^(\/|~|[A-Za-z]:[\\/]|\\\\)/.test(path);
 }
 
-export function classifyPath(ref: PathRef, exists: PathExistence, ctx: PathContext): CheckRow {
+export function classifyPath(
+  ref: PathRef,
+  exists: PathExistence,
+  ctx: PathContext,
+  created: PathCreation | null = null,
+): CheckRow {
   const link = { file: ctx.file, line: ref.line };
   const via = ref.via ? ` in ${ref.via}(…)` : "";
   if (isAbsolutePath(ref.path)) {
@@ -48,24 +72,55 @@ export function classifyPath(ref: PathRef, exists: PathExistence, ctx: PathConte
   if (exists.fromCwd) {
     return { state: "pass", link, text: `${ref.path}${via}: found from ${ctx.cwdLabel}` };
   }
+  if (created) {
+    if (created.line <= ref.line) {
+      return {
+        state: "pass",
+        link,
+        text: `${ref.path}${via}: not there yet; the program creates it on line ${created.line}.`,
+      };
+    }
+    return {
+      state: "warn",
+      link,
+      text: `${ref.path}${via}: not there yet. The program creates it on line ${created.line}, further down. Fine if that line runs before this one.`,
+    };
+  }
+  // The program copes with a missing file here, so nothing stops: worth a look at most.
+  const handled = ref.guarded === true || ref.inTry === true;
   if (exists.fromOther && ctx.otherLabel) {
     return {
-      state: "fail",
+      state: handled ? "warn" : "fail",
       link,
-      text: `${ref.path}${via}: not found from ${ctx.cwdLabel}, where the program runs, but it exists from ${ctx.otherLabel}. Change the path or the working directory (Settings › Run) so they agree.`,
+      text: `${ref.path}${via}: not found from ${ctx.cwdLabel}, but it exists from ${ctx.otherLabel}. The program starts in ${ctx.cwdLabel}, so it looks for the file there. Move the file, or change where programs start in Settings › Run.`,
+    };
+  }
+  if (ref.guarded) {
+    return {
+      state: "pass",
+      link,
+      text: `${ref.path}${via}: not there now; the program checks whether it exists first.`,
+    };
+  }
+  const places = `${ctx.cwdLabel}${ctx.otherLabel ? ` or ${ctx.otherLabel}` : ""}`;
+  if (ref.inTry) {
+    return {
+      state: "warn",
+      link,
+      text: `${ref.path}${via}: not found from ${places}; fine if the program handles a missing file.`,
     };
   }
   if (ref.use === "read") {
     return {
       state: "fail",
       link,
-      text: `${ref.path}${via}: file not found from ${ctx.cwdLabel}${ctx.otherLabel ? ` or ${ctx.otherLabel}` : ""}. The program will stop with FileNotFoundError.`,
+      text: `${ref.path}${via}: file not found from ${places}. Python will stop here with FileNotFoundError unless the file is created first.`,
     };
   }
   return {
     state: "warn",
     link,
-    text: `${ref.path}: not found from ${ctx.cwdLabel}. Fine if the program creates it first; otherwise check the spelling.`,
+    text: `${ref.path}${via}: not found from ${ctx.cwdLabel}. Fine if the program creates it first; otherwise check the spelling.`,
   };
 }
 

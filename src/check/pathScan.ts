@@ -12,7 +12,15 @@
  * Pure: no filesystem here. `paths.ts` checks existence and classifies.
  */
 
-import { IGNORED_CALLEES, JOIN_LIKE, PATH_LIBS, READ_CALLEES, WRITE_CALLEES } from "./pathCallees";
+import {
+  GUARD_CALLEES,
+  IGNORED_CALLEES,
+  JOIN_LIKE,
+  NOT_FILE_OPENERS,
+  PATH_LIBS,
+  READ_CALLEES,
+  WRITE_CALLEES,
+} from "./pathCallees";
 
 export type PathUse = "read" | "write" | "unknown";
 
@@ -24,6 +32,10 @@ export interface PathRef {
   use: PathUse;
   /** The call the literal sits in, e.g. `pd.read_csv`, or null. */
   via: string | null;
+  /** The program asks whether the path exists (`os.path.exists`, `Path(...).exists()`). */
+  guarded?: true;
+  /** The literal sits inside a `try:` block, so a missing file may be handled. */
+  inTry?: true;
 }
 
 interface Literal {
@@ -188,6 +200,34 @@ function normalise(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** Is the 1-based `line` inside the body of a `try:` block? Read from the indentation. */
+export function insideTry(lines: readonly string[], line: number): boolean {
+  const own = lines[line - 1] ?? "";
+  if (/^\s*try\s*:/.test(own)) return true;
+  let indent = indentOf(own);
+  for (let i = line - 2; i >= 0 && indent > 0; i--) {
+    const text = lines[i] ?? "";
+    if (text.trim().length === 0 || text.trimStart().startsWith("#")) continue;
+    const here = indentOf(text);
+    if (here >= indent) continue;
+    if (/^\s*try\s*:/.test(text)) return true;
+    indent = here;
+  }
+  return false;
+}
+
+/** `name == "notes.txt"` or `{"a.txt": 1}`: text that is compared or used as a key, not opened. */
+function comparedOrKey(masked: string, lit: Literal): boolean {
+  const before = masked
+    .slice(Math.max(0, lit.from - 40), lit.from)
+    .replace(/[A-Za-z]{1,2}$/, "")
+    .trimEnd();
+  const after = masked.slice(lit.to, lit.to + 40).trimStart();
+  return /(==|!=)$/.test(before) || /^(==|!=|:)/.test(after);
+}
+
 /** Find the literals used as paths in one Python file. */
 export function scanPaths(source: string): PathRef[] {
   const { literals, masked } = tokenize(source);
@@ -206,11 +246,19 @@ export function scanPaths(source: string): PathRef[] {
   const claim = (lit: Literal) => {
     claimed.add(lit.from);
   };
-  const add = (lit: Literal, use: PathUse, via: string | null, path = lit.value) => {
+  /** Paths the program asks about with `os.path.exists` and friends, with the asking ref. */
+  const guards = new Map<string, PathRef>();
+  const add = (lit: Literal, use: PathUse, via: string | null, path = lit.value, guard = false) => {
     claim(lit);
     const norm = normalise(path);
+    if (guard) {
+      if (!guards.has(norm)) guards.set(norm, { path: norm, line: lit.line, use, via });
+      return;
+    }
     if (refs.some((r) => r.path === norm && r.use === use)) return;
-    refs.push({ path: norm, line: lit.line, use, via });
+    const ref: PathRef = { path: norm, line: lit.line, use, via };
+    if (use !== "write" && insideTry(lines, lit.line)) ref.inTry = true;
+    refs.push(ref);
   };
   /** The mode literal of a `.open("w")` right after `close`, read from the real literals. */
   const openModeAfter = (close: number): string | null => {
@@ -233,8 +281,16 @@ export function scanPaths(source: string): PathRef[] {
     }
     if (claimed.has(lit.from)) continue;
     if (call && IGNORED_CALLEES.has(lastName(call.callee))) continue;
+    if (comparedOrKey(masked, lit)) continue;
     if (!anchored(lit) && looksLikePath(lit.value)) add(lit, "unknown", null);
   }
+  // A guard marks every other use of the same path; alone, it is its own row.
+  for (const [path, guard] of guards) {
+    const same = refs.filter((r) => r.path === path);
+    for (const ref of same) ref.guarded = true;
+    if (same.length === 0) refs.push({ ...guard, guarded: true });
+  }
+  refs.sort((a, b) => a.line - b.line);
   return refs.slice(0, 40);
 }
 
@@ -243,7 +299,14 @@ function scanCall(
   masked: string,
   literalAt: (arg: Call["args"][number]) => Literal | null,
   sink: {
-    add: (lit: Literal, use: PathUse, via: string | null, path?: string) => void;
+    add: (
+      lit: Literal,
+      use: PathUse,
+      via: string | null,
+      path?: string,
+      /** The call only asks whether the path exists. */
+      guard?: boolean,
+    ) => void;
     /** Mark a literal as handled without reporting it (an anchored join part). */
     claim: (lit: Literal) => void;
     openModeAfter: (close: number) => string | null;
@@ -274,20 +337,36 @@ function scanCall(
     const writes =
       /^\s*\.\s*(write_text|write_bytes|mkdir|touch|unlink)\b/.test(after) ||
       (mode !== null && /[wax]/.test(mode));
-    add(first, writes ? "write" : "read", via, leading.map((l) => l.value).join("/"));
+    // `Path("x").exists()` and `os.path.exists(os.path.join("data", "x"))` only ask.
+    const outer = masked
+      .slice(Math.max(0, call.open - 80), call.open)
+      .replace(/[\w.]+\s*$/, "")
+      .trimEnd();
+    const asks =
+      /^\s*\.\s*(exists|is_file|is_dir)\s*\(/.test(after) ||
+      /\b(exists|isfile|isdir)\s*\($/.test(outer);
+    add(first, writes ? "write" : "read", via, leading.map((l) => l.value).join("/"), asks);
     return;
   }
 
   if (name === "open") {
     // `Path(...).open("w")` was handled with the Path call; `f.open(...)` is not a file path.
     if (call.onExpression) return;
+    // `webbrowser.open("report.html")` shows a page; it does not read a file by that name.
+    if (NOT_FILE_OPENERS.has(qualifier(call.callee))) {
+      for (const { lit } of literalArgs) if (lit) claim(lit);
+      return;
+    }
     const pathArg = literalArgs.find(({ kw }, i) => (i === 0 && !kw) || kw === "file");
     if (!pathArg?.lit || rejectedAsPath(pathArg.lit.value)) return;
     const mode = literalArgs.find(
       ({ lit, kw }, i) => lit && ((i === 1 && !kw) || kw === "mode") && MODE.test(lit.value),
     );
     const writes = mode?.lit !== null && mode?.lit !== undefined && /[wax]/.test(mode.lit.value);
-    add(pathArg.lit, writes ? "write" : "read", via);
+    // `open(name, mode)` with the mode in a variable: it may read or write.
+    const modeUnknown =
+      !mode && literalArgs.some(({ lit, kw }, i) => !lit && ((i === 1 && !kw) || kw === "mode"));
+    add(pathArg.lit, modeUnknown ? "unknown" : writes ? "write" : "read", via);
     return;
   }
 
@@ -301,6 +380,8 @@ function scanCall(
     if (!lit || rejectedAsPath(lit.value)) return;
     const firstPositional = i === 0 && !kw;
     const trusted = !generic || PATH_LIBS.has(qualifier(call.callee));
-    if ((firstPositional && trusted) || looksLikePath(lit.value)) add(lit, use, via);
+    if ((firstPositional && trusted) || looksLikePath(lit.value)) {
+      add(lit, use, via, lit.value, GUARD_CALLEES.has(name));
+    }
   });
 }

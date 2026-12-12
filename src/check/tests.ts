@@ -114,7 +114,7 @@ export function testsItem(input: {
     return {
       id: "tests",
       state: "skip",
-      title: "Tests: the project has no tests.py, test_*.py or tests/ folder",
+      title: "Tests: this project has no test files, so there is nothing to run",
     };
   }
   const detail = input.output.trim().length > 0 ? input.output : undefined;
@@ -132,6 +132,18 @@ export function testsItem(input: {
       id: "tests",
       state: "warn",
       title: "Tests were still running after the time limit and were stopped",
+      hint: `Command: ${command.label}`,
+      detail,
+    };
+  }
+  // unittest could not import the tests/ folder at all, so no test ran: the
+  // tests are not wrong, they just need a runner this Python does not have.
+  if (command.runner === "unittest" && /Start directory is not importable/.test(input.output)) {
+    return {
+      id: "tests",
+      state: "warn",
+      title:
+        "The tests could not be started. They are probably written for pytest, which is not installed for this Python.",
       hint: `Command: ${command.label}`,
       detail,
     };
