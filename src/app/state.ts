@@ -9,8 +9,15 @@
  */
 import { createSignal, type Accessor } from "solid-js";
 
-import { closeDocument, isDirty, openDocument, renameDocument, reveal } from "../editor/documents";
-import { baseName, confirm, pathExists } from "../ipc";
+import {
+  closeDocument,
+  isDirty,
+  openDocument,
+  renameDocument,
+  reveal,
+  saveDocument,
+} from "../editor/documents";
+import { askToSave, baseName, pathExists } from "../ipc";
 import { isViewerPath } from "../viewer/docx";
 import { croakToast } from "./toast";
 import { addRecentBrood, addRecentFile, forgetRecent } from "./recent";
@@ -125,11 +132,23 @@ function dropTab(path: string): void {
 
 export const closeTab = async (path: string): Promise<void> => {
   if (isDirty(path)) {
-    const ok = await confirm(
-      `${baseName(path)} has changes you have not saved. Close it and lose them?`,
-      { yes: "Close without saving", no: "Keep open" },
-    );
-    if (!ok) return;
+    const choice = await askToSave(`${baseName(path)} has changes you have not saved.`, {
+      save: "Save",
+      discard: "Close without saving",
+      cancel: "Keep open",
+    });
+    if (choice === "cancel") return;
+    if (choice === "save") {
+      try {
+        await saveDocument(path);
+      } catch (err) {
+        // Not saved, so not closed: the changes are still in the tab.
+        croakToast(
+          `Could not save ${baseName(path)}, so it was left open. Details: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+    }
   }
   dropTab(path);
 };

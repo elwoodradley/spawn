@@ -14,6 +14,7 @@ import {
   selectedInterpreter,
   selectInterpreter,
   setEnvError,
+  setMetamorphosisOpen,
   uvAvailable,
 } from "./store";
 
@@ -75,6 +76,8 @@ export async function createProjectVenv(sync: boolean): Promise<void> {
     await refreshInterpreters(root);
     const created = candidates().find((c) => c.source === "broodVenv");
     if (created) await selectInterpreter(created.path);
+    // Done: get out of the way of the results, where the outcome is shown.
+    setMetamorphosisOpen(false);
   } catch (err) {
     setEnvError(describe(err));
   } finally {

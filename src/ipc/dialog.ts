@@ -1,5 +1,5 @@
 /** Native dialogs. */
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 
 export async function pickFolder(defaultPath?: string): Promise<string | null> {
   const picked = await open({ directory: true, multiple: false, defaultPath });
@@ -50,4 +50,31 @@ export function confirm(
     okLabel: labels.yes,
     cancelLabel: labels.no,
   });
+}
+
+export type SaveChoice = "save" | "discard" | "cancel";
+
+/**
+ * Ask what to do with unsaved changes: save them, throw them away, or go
+ * back. Three named buttons, so the safe answer is one click and nobody has
+ * to cancel, find Save, and try again.
+ */
+export async function askToSave(
+  text: string,
+  labels: { save: string; discard: string; cancel: string },
+  title = "SPAWN",
+): Promise<SaveChoice> {
+  const result = await message(text, {
+    title,
+    kind: "warning",
+    buttons: { yes: labels.save, no: labels.discard, cancel: labels.cancel },
+  });
+  return saveChoice(result, labels);
+}
+
+/** The dialog answers with a generic word on some systems and the button's own text on others. */
+export function saveChoice(result: string, labels: { save: string; discard: string }): SaveChoice {
+  if (result === "Yes" || result === labels.save) return "save";
+  if (result === "No" || result === labels.discard) return "discard";
+  return "cancel";
 }
