@@ -7,7 +7,7 @@
  * - `isDirty(path)` for tab decorations.
  * - `cursorPosition()` for the status bar, 1-based line and column.
  */
-import type { EditorState, StateEffect, TransactionSpec } from "@codemirror/state";
+import type { EditorState, StateEffect, Text, TransactionSpec } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { createSignal } from "solid-js";
 
@@ -15,7 +15,7 @@ import { settings } from "../app/settings";
 import { croakToast } from "../app/toast";
 import { baseName, fileInfo, readBytes, writeText } from "../ipc";
 import { currentTheme } from "../theme/store";
-import { AutosaveTimers, ensureFinalNewline, trimTrailingWhitespace } from "./autosave";
+import { AutosaveTimers } from "./autosave";
 import { createDocumentState } from "./createEditor";
 import { decodeText, encodeText, MAX_EDITABLE_BYTES, type TextFormat } from "./textFormat";
 import { activeView } from "./view";
@@ -63,11 +63,25 @@ const [dirtyPaths, setDirtyPaths] = createSignal<ReadonlySet<string>>(new Set())
 const [revealRequest, setRevealRequest] = createSignal<RevealRequest | null>(null);
 export { cursorPosition, setCursorPosition, dirtyPaths, revealRequest };
 
-const autosave = new AutosaveTimers((path) => {
-  saveDocument(path).catch((err: unknown) => {
-    croakToast(`Autosave failed for ${path}: ${err instanceof Error ? err.message : String(err)}`);
+/**
+ * Save without anyone waiting on the result (autosave). A failure must still
+ * be seen: someone who turned autosave on believes the file is saved.
+ */
+export function saveQuietly(path: string): Promise<void> {
+  return saveDocument(path).catch((err: unknown) => {
+    const why = err instanceof Error ? err.message : String(err);
+    croakToast(
+      `Could not save ${baseName(path)} automatically. Your changes are still here in SPAWN. Details: ${why}`,
+    );
   });
-});
+}
+
+/** `saveQuietly` for every file with unsaved changes. */
+export async function saveAllQuietly(): Promise<void> {
+  await Promise.all([...dirtyPaths()].map(saveQuietly));
+}
+
+const autosave = new AutosaveTimers((path) => void saveQuietly(path));
 
 function setDirty(path: string, dirty: boolean): void {
   const current = dirtyPaths();
@@ -163,13 +177,52 @@ function transact(entry: DocEntry, spec: TransactionSpec): void {
 
 /** Save-time clean-ups from settings, applied as a real edit so undo works. */
 function applySaveTransforms(entry: DocEntry): void {
-  const prefs = settings().editor;
-  const before = entry.state.doc.toString();
-  let after = before;
-  if (prefs.trimTrailingWhitespace) after = trimTrailingWhitespace(after);
-  if (prefs.insertFinalNewline) after = ensureFinalNewline(after);
-  if (after === before) return;
-  transact(entry, { changes: { from: 0, to: before.length, insert: after } });
+  const changes = saveTransformChanges(entry.state.doc, settings().editor);
+  if (changes.length > 0) transact(entry, { changes });
+}
+
+/**
+ * The save-time clean-ups as the smallest edits that make them. Replacing the
+ * whole document would do the same to the text but throws the cursor to the
+ * top of the file (and unfolds everything) on every Save and every Run.
+ */
+export function saveTransformChanges(
+  doc: Text,
+  prefs: { trimTrailingWhitespace: boolean; insertFinalNewline: boolean },
+): { from: number; to?: number; insert?: string }[] {
+  const changes: { from: number; to?: number; insert?: string }[] = [];
+  if (prefs.trimTrailingWhitespace) {
+    for (let n = 1; n <= doc.lines; n++) {
+      const line = doc.line(n);
+      const blanks = /[ \t]+$/.exec(line.text);
+      if (blanks) changes.push({ from: line.to - blanks[0].length, to: line.to });
+    }
+  }
+  if (prefs.insertFinalNewline && doc.length > 0 && doc.line(doc.lines).length > 0) {
+    changes.push({ from: doc.length, insert: "\n" });
+  }
+  return changes;
+}
+
+/** Replace only the part of the text that differs, so the cursor stays put. */
+export function minimalReplace(
+  current: string,
+  next: string,
+): { from: number; to: number; insert: string } {
+  let start = 0;
+  const shortest = Math.min(current.length, next.length);
+  while (start < shortest && current.charCodeAt(start) === next.charCodeAt(start)) start++;
+  let endCurrent = current.length;
+  let endNext = next.length;
+  while (
+    endCurrent > start &&
+    endNext > start &&
+    current.charCodeAt(endCurrent - 1) === next.charCodeAt(endNext - 1)
+  ) {
+    endCurrent--;
+    endNext--;
+  }
+  return { from: start, to: endCurrent, insert: next.slice(start, endNext) };
 }
 
 export async function saveDocument(path: string): Promise<void> {
@@ -230,7 +283,7 @@ export async function syncFromDisk(path: string): Promise<DiskSync> {
   entry.format = decoded.format;
   entry.conflict = null;
   if (current !== decoded.text) {
-    transact(entry, { changes: { from: 0, to: current.length, insert: decoded.text } });
+    transact(entry, { changes: minimalReplace(current, decoded.text) });
   }
   return "reloaded";
 }

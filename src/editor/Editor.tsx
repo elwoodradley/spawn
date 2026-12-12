@@ -13,7 +13,7 @@ import { currentTheme } from "../theme/store";
 import { clientGeneration } from "../lsp/server";
 import { NO_SIGNATURES_CLASS } from "../lsp/signatureDismiss";
 import { applyEditorTheme, applyLsp, createView } from "./createEditor";
-import { getDocument, isDirty, revealRequest, saveDocument, setCursorPosition } from "./documents";
+import { getDocument, isDirty, revealRequest, saveQuietly, setCursorPosition } from "./documents";
 import { applyEditorPrefs } from "./prefs";
 import { setActiveView } from "./view";
 import "./Editor.css";
@@ -43,7 +43,7 @@ export default function Editor() {
         // by CodeMirror's next measure cycle.
         if (old) old.scroll = view.scrollSnapshot();
         if (settings().editor.autosave === "onFocusChange" && isDirty(previous)) {
-          void saveDocument(previous);
+          void saveQuietly(previous);
         }
       }
       previous = path;

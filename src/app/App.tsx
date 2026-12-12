@@ -13,7 +13,7 @@ import {
 import { startBroodTree } from "../brood/store";
 import { registerCheckCommands } from "../check/commands";
 import { installDatasetChecks } from "../dataset/checks";
-import { isDirty, saveAllDirty, syncAllFromDisk } from "../editor/documents";
+import { isDirty, saveAllQuietly, syncAllFromDisk } from "../editor/documents";
 import Editor from "../editor/Editor";
 import { installInlineValues } from "../editor/inlineValues/install";
 import { installNudges } from "../nudges/store";
@@ -116,7 +116,7 @@ export default function App() {
     void onMenuCommand((id) => void runCommand(id)).then((fn) => unlisteners.push(fn));
     // Autosave "when switching windows": save everything on blur.
     const onBlur = () => {
-      if (settings().editor.autosave === "onFocusChange") void saveAllDirty();
+      if (settings().editor.autosave === "onFocusChange") void saveAllQuietly();
     };
     window.addEventListener("blur", onBlur);
     // Coming back from another editor or a terminal: pick up their changes.

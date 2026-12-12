@@ -13,52 +13,11 @@ import { pool, poolStatus } from "../pool/client";
 import { execGeneration } from "../pool/live";
 import type { DisplayPayload } from "../pool/protocol";
 import { HoverCard } from "./HoverCard";
+import { PYTHON_KEYWORDS } from "./keywords";
 import "./hover.css";
 import { hoverTooltip, type EditorView, type Tooltip } from "@codemirror/view";
 
 export const HOVER_TIME_MS = 350;
-
-const PYTHON_KEYWORDS = new Set([
-  "False",
-  "None",
-  "True",
-  "and",
-  "as",
-  "assert",
-  "async",
-  "await",
-  "break",
-  "class",
-  "continue",
-  "def",
-  "del",
-  "elif",
-  "else",
-  "except",
-  "finally",
-  "for",
-  "from",
-  "global",
-  "if",
-  "import",
-  "in",
-  "is",
-  "lambda",
-  "nonlocal",
-  "not",
-  "or",
-  "pass",
-  "raise",
-  "return",
-  "try",
-  "while",
-  "with",
-  "yield",
-  "match",
-  "case",
-  "self",
-  "cls",
-]);
 
 /** Names that are almost always the builtin, not something worth a card. */
 const SKIP_BUILTINS = new Set([
