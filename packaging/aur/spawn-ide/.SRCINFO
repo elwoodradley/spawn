@@ -1,0 +1,22 @@
+pkgbase = spawn-ide
+	pkgdesc = A small Python editor for people learning Python, data science and machine learning
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/elwoodradley/spawn
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	makedepends = rust
+	makedepends = nodejs
+	makedepends = npm
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = python
+	optdepends = uv: create project environments and install packages in one click
+	optdepends = pyright: suggestions while you type and underlined mistakes
+	provides = spawn
+	conflicts = spawn-ide-bin
+	source = spawn-ide-0.1.0.tar.gz::https://github.com/elwoodradley/spawn/archive/refs/tags/v0.1.0.tar.gz
+	sha256sums = 24f11b3b8286ff4d6c983dd2bd9654853fa560a6a529431b4d7a43c34fdf4a88
+
+pkgname = spawn-ide

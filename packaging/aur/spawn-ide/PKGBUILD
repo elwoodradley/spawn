@@ -17,8 +17,7 @@ optdepends=('uv: create project environments and install packages in one click'
 provides=('spawn')
 conflicts=('spawn-ide-bin')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# Replace with the output of `updpkgsums` once the tag exists.
-sha256sums=('SKIP')
+sha256sums=('24f11b3b8286ff4d6c983dd2bd9654853fa560a6a529431b4d7a43c34fdf4a88')
 
 build() {
   cd "spawn-$pkgver"

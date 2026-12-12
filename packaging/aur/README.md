@@ -7,14 +7,17 @@ Two package recipes for the Arch User Repository (AUR):
 - `spawn-ide` builds from the tagged source. It needs Rust and Node and takes
   several minutes.
 
-Neither is published yet. Both refer to a `v0.1.0` tag and release that must
-exist first.
+Neither is published yet. The checksums in both recipes are those of the
+`v0.1.0` tag and of the files in its release, and both were built with
+`makepkg` on Omarchy. `spawn-ide-bin` can only be installed by others once
+the GitHub release is published (a draft's files are not public).
 
 ## Publishing (once per release)
 
 1. Publish the GitHub release for the tag (the Release workflow leaves it as
    a draft with the bundles attached).
-2. In each folder, fill in the checksums and regenerate the metadata:
+2. For a new version, set `pkgver` in each folder, then fill in the
+   checksums and regenerate the metadata (for 0.1.0 this is already done):
 
    ```
    updpkgsums
