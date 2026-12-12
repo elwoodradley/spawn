@@ -235,6 +235,11 @@ describe("names", () => {
     expect(ex.todo).toEqual(["Python suggests 'sum': probably a typo.", asText]);
   });
 
+  it("a name one letter from a real one is called a typo, with no talk of quotes", () => {
+    const ex = run("NameError: name 'totl' is not defined. Did you mean: 'total'?");
+    expect(ex.todo).toEqual(["Python suggests 'total': probably a typo."]);
+  });
+
   it("true, false and none are spelled with a capital", () => {
     // 3.9
     expect(run("NameError: name 'true' is not defined").todo).toEqual([

@@ -56,25 +56,20 @@ export function openBrood(path: string): void {
   const previous = brood();
   setBrood(path);
   addRecentBrood(path);
-  // A different project: its tabs do not belong in this one. They would run
-  // with this project's Python and make it look like the two are one. Tabs
-  // with unsaved changes stay, so nothing typed is lost; so does anything
-  // that lives inside the new project.
+  // A different project: tabs from anywhere else do not belong in this one.
+  // They would run with this project's Python and make it look like one
+  // project. Tabs with unsaved changes stay, so nothing typed is lost; so
+  // does anything that lives inside the new project.
   if (previous === null || previous === path) return;
-  for (const tab of tabs().filter((t) => leftBehind(t.path, previous, path, isDirty(t.path)))) {
+  for (const tab of tabs().filter((t) => leftBehind(t.path, path, isDirty(t.path)))) {
     dropTab(tab.path);
   }
 }
 
-/** Should a tab close when the project changes from `previous` to `next`? */
-export function leftBehind(
-  file: string,
-  previous: string,
-  next: string,
-  unsaved: boolean,
-): boolean {
-  const inside = (root: string) => file.startsWith(`${root}/`) || file.startsWith(`${root}\\`);
-  return !unsaved && inside(previous) && !inside(next);
+/** Should a tab close when the project changes to `next`? */
+export function leftBehind(file: string, next: string, unsaved: boolean): boolean {
+  const inside = file.startsWith(`${next}/`) || file.startsWith(`${next}\\`);
+  return !unsaved && !inside;
 }
 
 /**
