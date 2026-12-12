@@ -45,7 +45,7 @@
 }
 
 .sp-welcome-hint {
-  color: var(--sp-color-fg-faint);
+  color: var(--sp-color-fg-muted);
 }
 
 /* The three ways to begin. Equal weight: none is "the" button. */
@@ -107,7 +107,7 @@
   margin: 0 0 var(--sp-space-sm);
   font-size: var(--sp-font-size-ui);
   font-weight: normal;
-  color: var(--sp-color-fg-faint);
+  color: var(--sp-color-fg-muted);
 }
 
 .sp-welcome__recent ul {
@@ -137,7 +137,7 @@
 }
 
 .sp-welcome__dir {
-  color: var(--sp-color-fg-faint);
+  color: var(--sp-color-fg-muted);
   font-size: calc(var(--sp-font-size-ui) * 0.85);
   overflow: hidden;
   text-overflow: ellipsis;

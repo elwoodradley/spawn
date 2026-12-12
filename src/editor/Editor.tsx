@@ -117,7 +117,8 @@ export default function Editor() {
         <div class="sp-editor-empty sp-chrome">
           <p>No file open.</p>
           <p class="sp-editor-empty-hint">
-            Pick one from the project, or press {chordLabel("Mod-N")} for a new file.
+            Choose one from Files at the top left, or press {chordLabel("Mod-N")} to start a new
+            one.
           </p>
         </div>
       </Show>

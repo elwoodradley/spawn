@@ -35,19 +35,19 @@ export const viewCommands: Command[] = [
   { id: "view.zoomReset", title: "Reset zoom", keys: "Mod-0", run: () => zoomTo(1) },
   {
     id: "view.outputTaller",
-    title: "Output panel taller",
+    title: "Make the results bigger",
     keys: "Mod-Alt-J",
     run: () => resizeOutput(RESIZE_STEP),
   },
   {
     id: "view.outputShorter",
-    title: "Output panel shorter",
+    title: "Make the results smaller",
     keys: "Mod-Alt-K",
     run: () => resizeOutput(-RESIZE_STEP),
   },
   {
     id: "view.outputMaximize",
-    title: "Maximize / restore output panel",
+    title: "Make the results as big as possible, or put them back",
     keys: "Mod-Shift-J",
     run: () => toggleOutputMaximized(),
   },

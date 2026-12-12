@@ -8,7 +8,7 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import { runCommand } from "../app/commands";
 import { chordLabel } from "../app/keybindings";
-import { sidebarVisible } from "../app/layout";
+import { setSidebarTab, sidebarVisible } from "../app/layout";
 import { activeFilePath, brood } from "../app/state";
 import { spawnStatus, stopSpawn } from "../spawn/controller";
 import Icon from "./Icon";
@@ -92,7 +92,12 @@ export default function TopBar(props: { menus: () => Menu[] }) {
           classList={{ "is-on": sidebarVisible() }}
           title={`${sidebarVisible() ? "Hide" : "Show"} the files in this project (${chordLabel("Mod-B")})`}
           aria-pressed={sidebarVisible()}
-          onClick={() => void runCommand("view.toggleSidebar")}
+          onClick={() => {
+            // The button says Files, so it shows files, whichever tab the
+            // side panel was left on.
+            if (!sidebarVisible()) setSidebarTab("brood");
+            void runCommand("view.toggleSidebar");
+          }}
         >
           <Icon name="folder" size={14} />
           Files

@@ -150,7 +150,9 @@
 }
 
 .sp-field__hint {
-  color: var(--sp-color-fg-faint);
+  /* Explanations are for reading: the faint colour is under 3:1 in most
+     themes, including the default. */
+  color: var(--sp-color-fg-muted);
   font-size: calc(var(--sp-font-size-ui) * 0.9);
   max-width: 60ch;
 }

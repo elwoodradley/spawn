@@ -36,20 +36,20 @@ export default function SpawnPane() {
         onChange={(v) => set({ notifyWhenDone: v })}
       />
       <Toggle
-        label="Explain errors under the traceback"
-        hint="A short card in plain words for the most common errors, with a button when SPAWN can fix it (install a missing package, run from the project root). Applies to F5 runs and the Interactive Console."
+        label="Explain errors in plain words"
+        hint="A short card in plain words for the most common errors, with a button when SPAWN can fix it (install a missing package, run from the project folder). Applies to Run and to the Interactive Console."
         checked={settings().output.explainErrors}
         onChange={(v) => void updateSettings({ output: { explainErrors: v } })}
       />
       <Field
-        label="Working directory"
-        hint="Where relative paths resolve from when you run. The file's folder matches `python tester.py` from a terminal. Applies to F5 and to cells in the Interactive Console alike."
+        label="Folder the program runs in"
+        hint='When your code opens a file by name, such as open("data.csv"), Python looks in this folder. Applies to Run and to cells in the Interactive Console alike.'
       >
         <Select
           value={run().workingDirectory}
           options={[
             { value: "file", label: "The file's own folder" },
-            { value: "project", label: "The project root" },
+            { value: "project", label: "The project folder" },
           ]}
           onChange={(v) => void updateSettings({ run: { workingDirectory: v } })}
         />
@@ -64,7 +64,7 @@ export default function SpawnPane() {
             options={[
               { value: "default", label: "Use the default" },
               { value: "file", label: "The file's own folder" },
-              { value: "project", label: "The project root" },
+              { value: "project", label: "The project folder" },
             ]}
             onChange={(v) =>
               void updateProjectSettings({ workingDirectory: v === "default" ? undefined : v })

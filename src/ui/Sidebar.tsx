@@ -13,8 +13,12 @@ import Icon from "./Icon";
 import "./Sidebar.css";
 
 const TABS: Array<{ id: SidebarTab; label: string; title: string }> = [
-  { id: "brood", label: "Project", title: "Files in the open project" },
-  { id: "pool", label: "Variables", title: "Variables in the Interactive Console (Ctrl+Shift+V)" },
+  { id: "brood", label: "Files", title: "Files in the open project" },
+  {
+    id: "pool",
+    label: "Variables",
+    title: `Variables in the Interactive Console (${chordLabel("Mod-Shift-V")})`,
+  },
 ];
 
 export default function Sidebar() {

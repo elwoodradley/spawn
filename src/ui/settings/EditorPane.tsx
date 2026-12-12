@@ -1,6 +1,7 @@
 /** Editor behaviour: indentation, wrapping, gutters, autosave, save clean-ups. */
 import { Show } from "solid-js";
 
+import { chordLabel } from "../../app/keybindings";
 import { settings, updateSettings } from "../../app/settings";
 import { DIAGNOSTIC_LEVELS, LEVEL_LABELS } from "../../lsp/diagnostics";
 import { lspDetail, lspStatus } from "../../lsp/server";
@@ -15,7 +16,7 @@ export default function EditorPane() {
       <h2>Editor</h2>
 
       <div class="sp-settings-row">
-        <Field label="Tab size" hint="Spaces per indent level. Python wants 4.">
+        <Field label="Indent size (spaces)" hint="How far the Tab key indents. Python code uses 4.">
           <NumberInput
             value={editor().tabSize}
             min={1}
@@ -30,7 +31,7 @@ export default function EditorPane() {
 
       <Toggle
         label="Word wrap"
-        hint="Alt-Z toggles it too."
+        hint={`Long lines continue on the next line instead of running off the screen. ${chordLabel("Alt-Z")} switches it too.`}
         checked={editor().wordWrap}
         onChange={(v) => set({ wordWrap: v })}
       />
@@ -40,25 +41,25 @@ export default function EditorPane() {
         onChange={(v) => set({ lineNumbers: v })}
       />
       <Toggle
-        label="Highlight the active line"
+        label="Highlight the line the cursor is on"
         checked={editor().highlightActiveLine}
         onChange={(v) => set({ highlightActiveLine: v })}
       />
       <Toggle
-        label="Inline values"
+        label="Show values beside the code"
         hint="After a run in the Interactive Console, show each assigned variable's shape or value at the end of its line."
         checked={editor().inlineValues}
         onChange={(v) => set({ inlineValues: v })}
       />
 
-      <h3>Language intelligence</h3>
+      <h3>Code help</h3>
       <p class="sp-settings__hint">
-        Completion, problems, hover documentation, signatures and go-to-definition come from
-        pyright, the standard Python language server. Status: {lspStatus()}
+        Suggestions while you type, mistakes underlined, and a short description when you hover over
+        a name. These come from a helper program called pyright. Status: {lspStatus()}
         {lspDetail() ? ` · ${lspDetail()}` : ""}
       </p>
       <Toggle
-        label="Enable language intelligence (pyright)"
+        label="Code help while you type"
         checked={settings().lsp.enabled}
         onChange={(v) => void updateSettings({ lsp: { enabled: v } })}
       />
@@ -76,7 +77,7 @@ export default function EditorPane() {
         onChange={(v) => void updateSettings({ lsp: { signatureHelp: v } })}
       />
       <Toggle
-        label="Run pyright through uv when it is not installed"
+        label="Download the code-help program automatically (pyright, through uv)"
         checked={settings().lsp.useUv}
         onChange={(v) => void updateSettings({ lsp: { useUv: v } })}
       />
@@ -84,7 +85,10 @@ export default function EditorPane() {
         The first run downloads pyright and its own Node.js into uv's cache (about 250 MB). Nothing
         is installed into your project.
       </p>
-      <Field label="pyright-langserver path" hint="Leave empty to find it on PATH.">
+      <Field
+        label="Advanced: where pyright-langserver is"
+        hint="Leave empty unless you installed pyright yourself in an unusual place."
+      >
         <TextInput
           value={settings().lsp.serverPath ?? ""}
           placeholder="auto"
@@ -106,7 +110,7 @@ export default function EditorPane() {
         />
       </Field>
       <Show when={editor().autosave === "afterDelay"}>
-        <Field label="Delay (ms)">
+        <Field label="Delay in milliseconds (1000 = 1 second)">
           <NumberInput
             value={editor().autosaveDelayMs}
             min={100}
@@ -121,12 +125,12 @@ export default function EditorPane() {
         </Field>
       </Show>
       <Toggle
-        label="Trim trailing whitespace on save"
+        label="Remove spaces at the ends of lines when saving"
         checked={editor().trimTrailingWhitespace}
         onChange={(v) => set({ trimTrailingWhitespace: v })}
       />
       <Toggle
-        label="Insert a final newline on save"
+        label="End the file with an empty line when saving"
         checked={editor().insertFinalNewline}
         onChange={(v) => set({ insertFinalNewline: v })}
       />

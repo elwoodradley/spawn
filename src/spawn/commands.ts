@@ -63,12 +63,12 @@ export function registerSpawnCommands(): () => void {
     },
     {
       id: "output.clear",
-      title: "Output: clear",
+      title: "Results: clear the output",
       run: () => output.clear(),
     },
     {
       id: "output.focusStdin",
-      title: "Output: focus the stdin line",
+      title: "Results: type an answer for the running program",
       keys: "Mod-I",
       run: requestStdinFocus,
     },
@@ -84,39 +84,39 @@ export function registerSpawnCommands(): () => void {
     },
     {
       id: "env.probeMl",
-      title: "Environment: re-probe numpy, torch and the device",
+      title: "Python: check for numpy, torch and a GPU again",
       run: refreshMlInfo,
     },
     {
       id: "output.showRun",
-      title: "Output: show the run panel",
+      title: "Results: show Metrics",
       run: () => showOutputTab("run"),
     },
     {
       id: "output.showConsole",
-      title: "Output: show the console",
+      title: "Results: show Output",
       run: () => showOutputTab("output"),
     },
     {
       id: "output.find",
-      title: "Output: find in output",
+      title: "Results: find in the output",
       run: () => {
         showOutputTab("output");
         openFind();
       },
     },
-    { id: "output.copy", title: "Output: copy all", run: copyOutput },
-    { id: "output.save", title: "Output: save to file…", run: saveOutput },
+    { id: "output.copy", title: "Results: copy all the output", run: copyOutput },
+    { id: "output.save", title: "Results: save the output to a file…", run: saveOutput },
     {
       id: "output.toggleWrap",
-      title: "Output: toggle line wrapping",
+      title: "Results: wrap long lines, or stop wrapping them",
       run: () => {
         setWrapLines(!wrapLines());
       },
     },
     {
       id: "output.toggleTimestamps",
-      title: "Output: toggle timestamps",
+      title: "Results: show or hide the time beside each line",
       run: () => {
         setShowTimestamps(!showTimestamps());
       },

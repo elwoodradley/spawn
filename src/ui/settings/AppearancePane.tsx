@@ -1,6 +1,7 @@
 /** Theme, fonts, sizes and zoom. Every change applies as you type. */
 import { For } from "solid-js";
 
+import { chordLabel } from "../../app/keybindings";
 import { settings, updateSettings } from "../../app/settings";
 import {
   MONO_FONT_SUGGESTIONS,
@@ -30,7 +31,10 @@ export default function AppearancePane() {
     <div class="sp-settings-pane">
       <h2>Appearance</h2>
 
-      <Field label="Theme" hint="Drop your own JSON themes in the themes folder (View › Theme).">
+      <Field
+        label="Theme"
+        hint="To add your own, see Where are my themes? under View › Theme in the menu."
+      >
         <select
           class="sp-input"
           value={theme().name}
@@ -53,7 +57,10 @@ export default function AppearancePane() {
         onChange={(v) => void updateSettings({ ui: { character: v } })}
       />
 
-      <Field label="UI font" hint={`Leave empty for the theme's font (${theme().fonts.ui}).`}>
+      <Field
+        label="Font for menus and buttons"
+        hint={`Leave empty for the theme's font (${theme().fonts.ui}).`}
+      >
         <TextInput
           value={ui().fontUi ?? ""}
           placeholder={theme().fonts.ui}
@@ -64,7 +71,7 @@ export default function AppearancePane() {
       </Field>
 
       <Field
-        label="Editor font"
+        label="Font for code"
         hint={`Used by the editor and output. Empty means the theme's (${theme().fonts.mono}).`}
       >
         <TextInput
@@ -77,7 +84,7 @@ export default function AppearancePane() {
       </Field>
 
       <div class="sp-settings-row">
-        <Field label="UI size (px)">
+        <Field label="Text size: menus and buttons">
           <NumberInput
             value={ui().sizeUi}
             placeholder={String(theme().fonts.sizeUi)}
@@ -86,7 +93,7 @@ export default function AppearancePane() {
             onInput={(v) => setSize("sizeUi", v)}
           />
         </Field>
-        <Field label="Editor size (px)">
+        <Field label="Text size: code">
           <NumberInput
             value={ui().sizeMono}
             placeholder={String(theme().fonts.sizeMono)}
@@ -95,7 +102,7 @@ export default function AppearancePane() {
             onInput={(v) => setSize("sizeMono", v)}
           />
         </Field>
-        <Field label="Line height">
+        <Field label="Line spacing">
           <NumberInput
             value={ui().lineHeight}
             placeholder={String(theme().fonts.lineHeight)}
@@ -109,7 +116,10 @@ export default function AppearancePane() {
         </Field>
       </div>
 
-      <Field label={`Zoom ${zoomLabel(ui().zoom)}`} hint="Mod-= and Mod-- change it anywhere.">
+      <Field
+        label={`Zoom ${zoomLabel(ui().zoom)}`}
+        hint={`${chordLabel("Mod-=")} and ${chordLabel("Mod--")} change it anywhere.`}
+      >
         <input
           class="sp-input sp-input--range"
           type="range"

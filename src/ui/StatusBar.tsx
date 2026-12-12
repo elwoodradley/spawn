@@ -71,19 +71,40 @@ function mlTitle(info: MlInfo): string {
     lines.push(`device ${info.device ?? "?"}${info.deviceName ? ` (${info.deviceName})` : ""}`);
     if (info.cuda) lines.push(`cuda ${info.cuda}`);
   }
-  return `${lines.join("\n")}\nClick to re-probe`;
+  return `${lines.join("\n")}\nClick to check again`;
 }
+
+type LspState = ReturnType<typeof lspStatus>;
+
+/** pyright is the program behind it; the status bar says what it does. */
+const CODE_HELP_LABELS: Record<LspState, string> = {
+  off: "off",
+  missing: "not set up",
+  starting: "starting",
+  ready: "on",
+  error: "stopped",
+};
+
+const CODE_HELP_TITLES: Record<LspState, string> = {
+  off: "Suggestions while you type and underlined mistakes are turned off in Settings.\nClick to try starting them.",
+  missing:
+    "Suggestions while you type and underlined mistakes need a helper program called pyright, which is not installed.\nClick to set it up in Settings.",
+  starting: "Code help (pyright) is starting.",
+  ready:
+    "Code help is on: suggestions while you type, and mistakes underlined (by a program called pyright).\nClick to restart it.",
+  error: "Code help (pyright) stopped unexpectedly.\nClick to start it again.",
+};
 
 export default function StatusBar() {
   const spawnLabel = () => {
     if (spawnStatus() === "running") return `running · ${(elapsedMs() / 1000).toFixed(1)}s`;
     switch (outcome()) {
       case "ok":
-        return "run finished";
+        return "finished";
       case "croak":
-        return "run failed";
+        return "ended with an error";
       case "stopped":
-        return "run stopped";
+        return "stopped";
       default:
         return "ready to run";
     }
@@ -91,7 +112,7 @@ export default function StatusBar() {
 
   const interpreterLabel = () => {
     const path = selectedInterpreter();
-    if (!path) return "no Python";
+    if (!path) return "Python not found";
     const info = interpreterInfo();
     const source = selectedCandidate()?.source;
     const version = info ? `Python ${info.version}` : baseName(path);
@@ -106,7 +127,7 @@ export default function StatusBar() {
           title={brood() ? `${brood()}\nClick to open another project` : "Open a project"}
           onClick={() => void runCommand("brood.open")}
         >
-          {brood() ? baseName(brood() ?? "") : "no project"}
+          {brood() ? baseName(brood() ?? "") : "No project"}
         </button>
         <button
           class="sp-statusbar__item sp-statusbar__button sp-statusbar__pool"
@@ -120,18 +141,18 @@ export default function StatusBar() {
         <button
           class="sp-statusbar__item sp-statusbar__button sp-statusbar__lsp sp-statusbar__item--detail"
           classList={{ [`is-${lspStatus()}`]: true }}
-          title={`pyright: ${lspStatus()}${lspDetail() ? `\n${lspDetail()}` : ""}\nClick to restart`}
+          title={`${CODE_HELP_TITLES[lspStatus()]}${lspDetail() ? `\n${lspDetail()}` : ""}`}
           onClick={() =>
             void runCommand(lspStatus() === "missing" ? "settings.open" : "lsp.restart")
           }
         >
           <span class="sp-statusbar__dot" aria-hidden="true" />
-          {`pyright: ${lspStatus()}`}
+          {`Code help: ${CODE_HELP_LABELS[lspStatus()]}`}
         </button>
         <button
           class="sp-statusbar__item sp-statusbar__button sp-statusbar__spawn"
           classList={{ "is-running": spawnStatus() === "running" }}
-          title="Toggle the output panel"
+          title="Show or hide the results"
           onClick={() => void runCommand("view.toggleOutput")}
         >
           {spawnLabel()}
@@ -154,16 +175,16 @@ export default function StatusBar() {
           {(mem) => (
             <span
               class="sp-statusbar__item sp-statusbar__item--extra"
-              title="System memory used / total"
+              title="How much of this computer's memory is in use"
             >
-              mem {formatBytes(mem().used)}/{formatBytes(mem().total)} GB
+              Memory {formatBytes(mem().used)}/{formatBytes(mem().total)} GB
             </span>
           )}
         </Show>
         <button
           class="sp-statusbar__item sp-statusbar__button"
           classList={{ "is-warning": interpreterWarning() !== null }}
-          title={`${interpreterWarning() ?? selectedInterpreter() ?? "No interpreter selected"}\nClick to select a Python interpreter`}
+          title={`${interpreterWarning() ?? selectedInterpreter() ?? "No Python chosen yet"}\nClick to choose which Python runs your programs`}
           onClick={() => toggleMetamorphosis()}
         >
           {interpreterWarning() ? "⚠ " : ""}
@@ -173,7 +194,7 @@ export default function StatusBar() {
           {(uv) => (
             <span
               class="sp-statusbar__item sp-statusbar__badge sp-statusbar__item--extra"
-              title={uv()}
+              title={`uv is installed (${uv()}). SPAWN uses it to set up projects and install packages.`}
             >
               uv
             </span>
@@ -200,9 +221,9 @@ function MlItems() {
       <Show when={mlProbing()}>
         <span
           class="sp-statusbar__item sp-statusbar__probing sp-statusbar__item--detail"
-          title="Asking the interpreter about its ML packages"
+          title="Checking which data and machine-learning packages this Python has"
         >
-          <span class="sp-statusbar__spinner" /> probing
+          <span class="sp-statusbar__spinner" /> checking packages
         </span>
       </Show>
       <Show when={!mlProbing() && mlError()}>
@@ -212,7 +233,7 @@ function MlItems() {
             title={`${err()}\nClick to retry`}
             onClick={() => void refreshMlInfo()}
           >
-            ml ?
+            Packages: could not check
           </button>
         )}
       </Show>
@@ -226,18 +247,20 @@ function MlItems() {
                 </span>
               )}
             </Show>
-            <button
-              class="sp-statusbar__item sp-statusbar__button sp-statusbar__item--detail"
-              title={mlTitle(info())}
-              onClick={() => void refreshMlInfo()}
-            >
-              <Show
-                when={info().torch}
-                fallback={info().jax ? `jax ${shortVersion(info().jax ?? "")}` : "no torch"}
+            <Show when={info().torch || info().jax}>
+              <button
+                class="sp-statusbar__item sp-statusbar__button sp-statusbar__item--detail"
+                title={mlTitle(info())}
+                onClick={() => void refreshMlInfo()}
               >
-                {torchLabel(info())}
-              </Show>
-            </button>
+                <Show
+                  when={info().torch}
+                  fallback={info().jax ? `jax ${shortVersion(info().jax ?? "")}` : ""}
+                >
+                  {torchLabel(info())}
+                </Show>
+              </button>
+            </Show>
           </>
         )}
       </Show>

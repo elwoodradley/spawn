@@ -131,10 +131,10 @@ const shellCommands: Command[] = [
     },
   },
   { id: "app.quit", title: "Quit SPAWN", keys: "Mod-Q", run: requestQuit },
-  { id: "palette.open", title: "Command palette", keys: "Mod-Shift-P", run: openPalette },
+  { id: "palette.open", title: "Search all commands", keys: "Mod-Shift-P", run: openPalette },
   {
     id: "view.toggleSidebar",
-    title: "Show or hide the file list",
+    title: "Show or hide Files",
     keys: "Mod-B",
     run: () => setSidebarVisible(!sidebarVisible()),
   },
