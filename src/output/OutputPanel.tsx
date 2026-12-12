@@ -16,6 +16,7 @@ import { describeWorkingDirectory } from "../app/project";
 import { baseName } from "../ipc";
 import NudgeBar from "../nudges/NudgeBar";
 import {
+  chartsShown,
   elapsedMs,
   exitCode,
   metrics,
@@ -92,6 +93,9 @@ export default function OutputPanel() {
       (curve) => {
         if (
           curve &&
+          // A chart the program showed with plt.show() is in Output; do not
+          // walk away from it to the Metrics tab.
+          chartsShown() === 0 &&
           !userPicked &&
           settings().spawn.autoShowRunTab &&
           spawnStatus() === "running"
@@ -119,6 +123,11 @@ export default function OutputPanel() {
         if (asking && tab() !== "output") setTab("output");
       },
     ),
+  );
+  createEffect(
+    on(chartsShown, (count) => {
+      if (count > 0 && tab() === "run" && !userPicked) setTab("output");
+    }),
   );
   createEffect(
     on(outcome, (how) => {

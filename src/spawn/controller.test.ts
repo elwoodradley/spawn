@@ -20,6 +20,7 @@ vi.mock("../ipc", () => ({
   baseName: (p: string) => p.split(/[\\/]/).pop() ?? p,
   notify: vi.fn(() => Promise.resolve()),
   readText: vi.fn(() => Promise.resolve("print('hi')\n")),
+  runSupportDir: vi.fn(() => Promise.resolve("/cache/run")),
   getSetting: vi.fn((_key: string, fallback: unknown) => Promise.resolve(fallback)),
   setSetting: vi.fn(() => Promise.resolve()),
   spawnProcess: (
@@ -54,6 +55,11 @@ vi.mock("../editor/documents", () => ({
 vi.mock("../env/store", () => ({ selectedInterpreter: () => "/venv/bin/python" }));
 vi.mock("../app/project", () => ({ resolveWorkingDirectory: () => "/proj" }));
 vi.mock("./runHistory", () => ({ recordRun: vi.fn() }));
+vi.mock("../theme/store", () => ({
+  currentTheme: () => ({
+    plot: { background: "#000", foreground: "#fff", grid: "#333", series: [] },
+  }),
+}));
 
 const { endedHow, outcome, output, spawnFile, spawnStatus, stopSpawn } =
   await import("./controller");
@@ -168,5 +174,29 @@ describe("run controller", () => {
     expect(endedHow(3, null)).toBe(" (exit code 3)");
     expect(endedHow(null, 9)).toContain("memory");
     expect(endedHow(null, 15)).toBe(" (the system ended the program)");
+  });
+
+  it("starts Python so that charts are drawn into the results", async () => {
+    const child = await started();
+    expect(child.request.env?.MPLBACKEND).toBe("module://spawn_run_backend");
+    expect(child.request.pythonPath).toBe("/cache/run");
+    expect(JSON.parse(child.request.env?.SPAWN_PLOT_THEME ?? "{}")).toHaveProperty("background");
+    child.emit({ kind: "exit", code: 0, signal: null });
+  });
+
+  it("puts a chart between the lines printed around it", async () => {
+    output.clear();
+    const child = await started();
+    const chart = `\x1b]7770;sp-chart;${JSON.stringify({ kind: "figure", format: "png", data: "AAAA", width: 640, height: 480, title: "Squares" })}\x07`;
+    const whole = `before\n${chart}after\n`;
+    child.emit({ kind: "stdout", text: whole.slice(0, 30) });
+    child.emit({ kind: "stdout", text: whole.slice(30) });
+    child.emit({ kind: "exit", code: 0, signal: null });
+    output.flush();
+    const rows = output.lines.map((l) => (l.rich ? `<${l.rich.kind}>` : l.text));
+    const at = rows.indexOf("<figure>");
+    expect(rows[at - 1]).toBe("before");
+    expect(rows[at + 1]).toBe("after");
+    expect(rows.join("\n")).not.toContain("sp-chart");
   });
 });

@@ -24,6 +24,8 @@ export interface SpawnRequest {
    * been drawn; Rust holds the next batch until it does (or a second passes).
    */
   flowControl?: boolean;
+  /** A folder to put first on the child's PYTHONPATH. */
+  pythonPath?: string;
 }
 
 export interface ProcHandle {
@@ -53,6 +55,7 @@ export async function spawnProcess(
       args: request.args,
       env: request.env ?? {},
       flowControl: request.flowControl ?? false,
+      pythonPath: request.pythonPath ?? null,
     },
     onEvent: channel,
   });
@@ -63,4 +66,19 @@ export async function spawnProcess(
     closeStdin: () => invoke("proc_close_stdin", { id }),
     kill: () => invoke("proc_kill", { id }),
   };
+}
+
+let runSupport: Promise<string> | null = null;
+
+/**
+ * The folder holding SPAWN's helpers for programs started with Run (the
+ * matplotlib backend that shows charts in the results). Written once per
+ * app start; pass it as `pythonPath`.
+ */
+export function runSupportDir(): Promise<string> {
+  runSupport ??= invoke<string>("run_support_dir").catch((err: unknown) => {
+    runSupport = null;
+    throw err;
+  });
+  return runSupport;
 }

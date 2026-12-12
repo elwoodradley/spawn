@@ -111,6 +111,7 @@ pub async fn pool_start(
         cwd,
         env,
         flow_control: false,
+        python_path: None,
     };
     let id = launch(&procs, &request, on_proc)?;
 

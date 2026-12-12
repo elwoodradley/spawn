@@ -250,10 +250,14 @@ SPAWN switches to Metrics by itself only when the run looks like training (a
 name such as loss or accuracy, a tqdm bar, or epoch progress), and comes back
 to Output when the program asks a question or fails.
 
-**Charts under Run.** A script that calls `plt.show()` and is started with
-Run opens the chart in a separate Python window, and the run waits until you
-close that window. Charts inside the results are an Interactive Console
-feature for now (section 4).
+**Charts.** When a program started with Run calls `plt.show()` (matplotlib or
+seaborn), the chart appears in the Output tab, between the lines printed
+before and after it, drawn on the theme's colours. No separate window opens
+and the program carries on. A run that shows a chart stays on the Output tab
+even when it also prints training numbers; those are one click away in
+Metrics. Tables, the array inspector and values beside the code are
+Interactive Console features (section 4). Check draws charts without showing
+them.
 
 The ⋯ button in the results header, or a right-click on the output, has find,
 copy all, save to a file, wrap long lines, a time beside each line, and
@@ -745,9 +749,6 @@ folder but is not copied with the examples.
 - Debugger with breakpoints and stepping (Phase 4).
 - "Save as". To keep a copy under another name, copy the file in your file
   manager.
-- Charts inside the results when you press Run: `plt.show()` opens a separate
-  Python window and the run waits until it is closed. Inline charts work in
-  the Interactive Console.
 - Rename symbol across files: it renames within the current file only.
 - PDF handouts, plotly figures, seaborn is fine but plotly needs its own
   renderer.
