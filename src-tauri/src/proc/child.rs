@@ -390,6 +390,9 @@ mod tests {
             code: Some(0),
             signal: None,
         };
-        assert!(matches!(merge(&mut event, exit), Some(ProcEvent::Exit { .. })));
+        assert!(matches!(
+            merge(&mut event, exit),
+            Some(ProcEvent::Exit { .. })
+        ));
     }
 }

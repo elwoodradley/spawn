@@ -132,6 +132,12 @@ def main(python: str) -> int:
     expect(err["kind"] == "error" and err["type"] == "ZeroDivisionError", "errors become payloads")
     expect('line 12' in err["traceback"], "traceback lines are offset by startLine")
     expect("pool.py" not in err["traceback"], "pool internals stay out of tracebacks")
+
+    ev = request("exec", code="x = 1\ny = 2\nz = (3,\n", file="t.py", startLine=40, scope="cell")
+    err = ev[0]["payload"]
+    expect(err["kind"] == "error" and err["type"] == "SyntaxError", "a syntax error in a cell becomes a payload")
+    expect("line 42" in err["traceback"], "a syntax error reports the line in the file, not in the cell")
+    expect("ast.py" not in err["traceback"], "Python's own parser stays out of a syntax error's traceback")
     ev = request("exec", code="import definitely_not_a_module", file="t.py", startLine=1, scope="cell")
     expect("spawn_import" not in ev[0]["payload"]["traceback"], "the import hook frame is hidden too")
 

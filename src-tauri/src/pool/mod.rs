@@ -136,7 +136,7 @@ async fn serve(
     let accepted = tokio::time::timeout(ACCEPT_TIMEOUT, listener.accept()).await;
     let Ok(Ok((stream, _))) = accepted else {
         let _ =
-            on_message.send(r#"{"event":"croak","message":"the pool never connected"}"#.to_owned());
+            on_message.send(r#"{"event":"croak","message":"The Interactive Console did not start. Check that the selected Python works (run a file with Run), then try again."}"#.to_owned());
         return;
     };
     drop(listener);
@@ -148,7 +148,7 @@ async fn serve(
         Ok(Some(first)) if first.trim() == secret => {}
         _ => {
             let _ =
-                on_message.send(r#"{"event":"croak","message":"pool token mismatch"}"#.to_owned());
+                on_message.send(r#"{"event":"croak","message":"The Interactive Console could not start: something else answered in its place. Try again."}"#.to_owned());
             return;
         }
     }
@@ -175,10 +175,12 @@ async fn serve(
 /// Send one protocol line (a JSON object) to the pool.
 #[tauri::command]
 pub async fn pool_send(pools: State<'_, Arc<PoolRegistry>>, id: u32, line: String) -> Result<()> {
-    pools
-        .writer(id)?
-        .send(line)
-        .map_err(|_| Error::Message(format!("pool {id} is gone")))
+    pools.writer(id)?.send(line).map_err(|_| {
+        Error::Message(
+            "The Interactive Console is not running any more. Restart it from the Console menu."
+                .into(),
+        )
+    })
 }
 
 /// Interrupt whatever the pool is running: an interrupt op through the socket

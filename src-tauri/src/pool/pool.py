@@ -985,7 +985,17 @@ class Pool:
             self._path_entry = folder
 
     def run(self, code: str, file: str, start: int) -> None:
-        tree = ast.parse(code, filename=file)
+        try:
+            tree = ast.parse(code, filename=file)
+        except SyntaxError as err:
+            # The cell is parsed on its own, so Python counts lines from the
+            # top of the cell. Report the line in the file instead.
+            if start > 1 and err.lineno is not None:
+                err.lineno += start - 1
+                end = getattr(err, "end_lineno", None)
+                if end is not None:
+                    err.end_lineno = end + start - 1
+            raise
         if start > 1:
             ast.increment_lineno(tree, start - 1)
         keys_before = set(self.namespace)
@@ -1019,6 +1029,11 @@ class Pool:
             for entry in traceback.extract_tb(err.__traceback__)
             if entry.filename != __file__
         ]
+        # A syntax error stopped the code from being read at all: the only
+        # frames are Python's own parser (ast.py), which is no place to send
+        # anyone. The error itself names the file and line.
+        if isinstance(err, SyntaxError) and not any(e.filename == err.filename for e in entries):
+            entries = []
         text = "".join(
             ["Traceback (most recent call last):\n"]
             + traceback.format_list(entries)
