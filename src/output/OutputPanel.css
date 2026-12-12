@@ -63,6 +63,15 @@
   color: var(--sp-color-fg-muted);
   border: 1px solid var(--sp-color-border);
 }
+/* Every header button is as tall as the tallest, whatever it holds. */
+.sp-output__header > .sp-output__button {
+  align-self: stretch;
+}
+.sp-output__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-space-xs);
+}
 .sp-output__button:hover:not(:disabled) {
   background: var(--sp-color-bg-hover);
   color: var(--sp-color-fg);

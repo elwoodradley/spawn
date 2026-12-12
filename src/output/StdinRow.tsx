@@ -10,7 +10,13 @@
 import { createEffect, createSignal, on, onMount, Show } from "solid-js";
 
 import { poolStatus } from "../pool/client";
-import { closeStdin, spawnStatus, stdinFocusTick, writeStdin } from "../spawn/controller";
+import {
+  closeStdin,
+  runStartedAt,
+  spawnStatus,
+  stdinFocusTick,
+  writeStdin,
+} from "../spawn/controller";
 
 /** Shared by the inline and end-of-output forms, so a half-typed answer
  *  survives the switch between them. */
@@ -18,21 +24,51 @@ const [value, setValue] = createSignal("");
 
 export const stdinRunning = () => spawnStatus() === "running" || poolStatus() === "busy";
 
+/** When a key that types a character last went into the code editor. */
+let lastTypedInCode = 0;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      const target = event.target;
+      const typing = event.key.length === 1 && !event.ctrlKey && !event.metaKey;
+      if (typing && target instanceof Element && target.closest(".cm-content")) {
+        lastTypedInCode = Date.now();
+      }
+    },
+    true,
+  );
+}
+
+/** Is the student in the middle of writing code during this run? */
+function writingCode(): boolean {
+  const inEditor = document.activeElement?.closest(".cm-editor") != null;
+  return inEditor && lastTypedInCode > runStartedAt();
+}
+
 export default function StdinRow(props: { inline?: boolean }) {
   let input: HTMLInputElement | undefined;
 
+  // Only when asked for (the "answer the program" command), never just
+  // because the box was drawn again.
+  createEffect(on(stdinFocusTick, () => input?.focus(), { defer: true }));
+
+  // A new run starts with an empty answer.
   createEffect(
-    on(stdinFocusTick, (tick) => {
-      if (tick > 0) input?.focus();
-    }),
+    on(
+      spawnStatus,
+      (status) => {
+        if (status === "running") setValue("");
+      },
+      { defer: true },
+    ),
   );
 
-  // A question just appeared: put the cursor in the answer, unless the
-  // student is busy typing code.
+  // A question just appeared: put the cursor in the answer, so it can be
+  // typed straight after pressing Run. The one exception is a student who
+  // has gone back to writing code while the program runs.
   onMount(() => {
-    if (!props.inline) return;
-    const active = document.activeElement;
-    if (!active?.closest(".cm-editor")) input?.focus();
+    if (props.inline && !writingCode()) input?.focus();
   });
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -41,7 +77,17 @@ export default function StdinRow(props: { inline?: boolean }) {
       const text = value();
       setValue("");
       void writeStdin(text);
-    } else if (event.key === "d" && event.ctrlKey && !event.shiftKey && !event.altKey) {
+    } else if (
+      event.key === "d" &&
+      event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      // Only a program started with Run, and only on an empty line (as in a
+      // terminal). Closing the Interactive Console's input cannot be undone
+      // short of restarting it, and Ctrl-D also deletes forwards on a Mac.
+      spawnStatus() === "running" &&
+      value() === ""
+    ) {
       event.preventDefault();
       void closeStdin();
     }

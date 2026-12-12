@@ -58,6 +58,7 @@ pub fn run() {
             proc::proc_write,
             proc::proc_close_stdin,
             proc::proc_kill,
+            proc::proc_ack,
             pool::pool_start,
             pool::pool_send,
             pool::pool_interrupt,

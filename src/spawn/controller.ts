@@ -19,6 +19,7 @@ import { setOutputVisible } from "../app/layout";
 import { resolveWorkingDirectory } from "../app/project";
 import { settings, type RunPattern } from "../app/settings";
 import { documentText, saveAllDirty } from "../editor/documents";
+import { activeView } from "../editor/view";
 import { selectedInterpreter } from "../env/store";
 import { baseName, notify, readText, spawnProcess, type ProcEvent, type ProcHandle } from "../ipc";
 import { MetricsModel } from "./metrics";
@@ -34,13 +35,30 @@ export interface SpawnCommand {
   cwd: string;
 }
 
-const schedule = (flush: () => void) =>
-  typeof requestAnimationFrame === "function"
-    ? requestAnimationFrame(flush)
-    : setTimeout(flush, 16);
+/**
+ * Draw on the next frame. A hidden or minimised window gets no frames, and
+ * output must still be taken in then (Rust waits for each batch to be
+ * acknowledged), so a timer backs the frame up. `flush` is safe to call twice.
+ */
+const HIDDEN_FLUSH_MS = 250;
+const schedule = (flush: () => void) => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(flush);
+  setTimeout(flush, typeof requestAnimationFrame === "function" ? HIDDEN_FLUSH_MS : 16);
+};
 
 /** Everything the output panel renders. */
-export const output = new OutputModel({ schedule });
+/**
+ * How long an unfinished line must sit still before it is treated as a
+ * question from input(). Long enough that `print("Loading", end="")` and
+ * output cut mid-line never flash an answer box; short enough not to notice.
+ */
+const PROMPT_QUIET_MS = 150;
+const promptDelay = (confirm: () => void) => {
+  const timer = setTimeout(confirm, PROMPT_QUIET_MS);
+  return () => clearTimeout(timer);
+};
+
+export const output = new OutputModel({ schedule, promptDelay });
 /** Series, progress and rate scraped from the same output, for the run panel. */
 export const metrics = new MetricsModel();
 
@@ -54,7 +72,7 @@ const [spawnCommand, setSpawnCommand] = createSignal<SpawnCommand | null>(null);
 const [elapsedMs, setElapsedMs] = createSignal(0);
 const [exitCode, setExitCode] = createSignal<number | null>(null);
 const [outcome, setOutcome] = createSignal<SpawnOutcome>("none");
-/** Bumped whenever the stdin row should take focus. */
+/** Bumped when the answer box should take focus (the "answer the program" command). */
 const [stdinFocusTick, setStdinFocusTick] = createSignal(0);
 
 export { spawnStatus, setSpawnStatus, spawnCommand, elapsedMs, exitCode, outcome, stdinFocusTick };
@@ -64,6 +82,13 @@ let handle: ProcHandle | null = null;
 let starting = false;
 let stoppedByUser = false;
 let startedAt = 0;
+/** Whether the running program has written anything yet. */
+let printedAnything = false;
+
+/** When the current (or last) run began, in wall-clock ms. */
+export function runStartedAt(): number {
+  return startedAt;
+}
 let timer: ReturnType<typeof setInterval> | null = null;
 
 export async function spawnFile(path: string): Promise<void> {
@@ -89,7 +114,10 @@ async function startRun(path: string): Promise<void> {
 
   const program = selectedInterpreter();
   if (!program) {
-    output.append("croak", "No Python interpreter selected. Choose one from the status bar.\n");
+    output.append(
+      "croak",
+      "SPAWN does not know which Python to use yet. Click the Python version at the bottom right to choose one.\n",
+    );
     return;
   }
 
@@ -100,20 +128,31 @@ async function startRun(path: string): Promise<void> {
   setExitCode(null);
   setOutcome("none");
   metrics.reset();
-  output.system(`run ${baseName(path)} · ${program} · in ${cwd}`);
+  // The full command and folder are in the header's tooltip for whoever
+  // needs them; the first line of a run only has to say that it started.
+  output.system(`Running ${baseName(path)}`);
 
   stoppedByUser = false;
+  printedAnything = false;
   setSpawnStatus("running");
   startTimer();
 
   let started: ProcHandle;
   try {
     started = await spawnProcess(
-      { ...command, env: { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" } },
+      {
+        ...command,
+        env: { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+        flowControl: true,
+      },
       onEvent,
     );
   } catch (err) {
-    finish(null, null, `could not start ${program}: ${describe(err)}`);
+    finish(
+      null,
+      null,
+      `Could not start Python (${program}): ${describe(err)}\nClick the Python version at the bottom right to choose a different one.`,
+    );
     return;
   }
   // A program that exits at once can deliver its exit event before the id
@@ -121,7 +160,6 @@ async function startRun(path: string): Promise<void> {
   if (spawnStatus() !== "running") return;
   handle = started;
   if (stoppedByUser) await kill(started);
-  else requestStdinFocus();
 }
 
 export async function stopSpawn(): Promise<void> {
@@ -130,7 +168,7 @@ export async function stopSpawn(): Promise<void> {
   // child is killed as soon as its handle arrives.
   if (spawnStatus() !== "running" || stoppedByUser) return;
   stoppedByUser = true;
-  output.system("stopping…");
+  output.system("Stopping…");
   if (handle) await kill(handle);
 }
 
@@ -139,17 +177,17 @@ async function kill(target: ProcHandle): Promise<void> {
     await target.kill();
   } catch (err) {
     stoppedByUser = false;
-    output.append("croak", `could not stop: ${describe(err)}\n`);
+    output.append("croak", `Could not stop the program: ${describe(err)}\n`);
   }
 }
 
-/** Send one line to the child's stdin and echo it in the panel. */
 /** Where stdin goes when no spawn is running: the pool, if one is up. */
 let stdinFallback: (() => number | null) | null = null;
 export function setStdinFallback(fn: (() => number | null) | null): void {
   stdinFallback = fn;
 }
 
+/** Send one line to the child's stdin and echo it in the panel. */
 export async function writeStdin(text: string): Promise<void> {
   const target = handle ?? poolStdinHandle();
   if (!target) return;
@@ -157,7 +195,7 @@ export async function writeStdin(text: string): Promise<void> {
   try {
     await target.write(`${text}\n`);
   } catch (err) {
-    output.append("croak", `stdin: ${describe(err)}\n`);
+    output.append("croak", `Could not send your answer to the program: ${describe(err)}\n`);
   }
 }
 
@@ -174,11 +212,11 @@ function poolStdinHandle(): Pick<ProcHandle, "write" | "closeStdin"> | null {
 export async function closeStdin(): Promise<void> {
   const target = handle ?? poolStdinHandle();
   if (!target) return;
-  output.system("stdin closed (EOF)");
+  output.system("No more input will be sent to the program.");
   try {
     await target.closeStdin();
   } catch (err) {
-    output.append("croak", `stdin: ${describe(err)}\n`);
+    output.append("croak", `Could not close the program's input: ${describe(err)}\n`);
   }
 }
 
@@ -186,17 +224,18 @@ export function requestStdinFocus(): void {
   setStdinFocusTick((t) => t + 1);
 }
 
-function onEvent(event: ProcEvent): void {
+function onEvent(event: ProcEvent, ack: () => void): void {
   switch (event.kind) {
     case "started":
       break;
     case "stdout":
-      output.append("stdout", event.text);
-      metrics.feed(event.text);
-      break;
     case "stderr":
-      output.append("stderr", event.text);
+      printedAnything = true;
+      output.append(event.kind, event.text);
       metrics.feed(event.text);
+      // Ask for the next batch only once this one is drawn: a program that
+      // prints faster than the screen can show is slowed down, not queued.
+      output.whenFlushed(ack);
       break;
     case "croak":
       output.append("croak", `${event.message}\n`);
@@ -223,14 +262,42 @@ function finish(code: number | null, signal: number | null, failure?: string): v
     output.system(`Stopped after ${seconds}s`, "warn");
   } else if (code === 0) {
     setOutcome("ok");
+    // The most common first-week puzzle: the program ran, and nothing showed.
+    if (!printedAnything) {
+      output.system("Your program ran without printing anything. Use print(...) to show a result.");
+    }
     output.system(`Finished in ${seconds}s`, "ok");
   } else {
     setOutcome("croak");
-    const how = code === null ? `killed by signal ${signal ?? "?"}` : `exit code ${code}`;
-    output.system(`Ended with an error after ${seconds}s (${how})`, "error");
+    output.system(`Ended with an error after ${seconds}s${endedHow(code, signal)}`, "error");
   }
+  returnFocusToEditor();
   notifyIfAway(code, seconds);
   snapshotRun();
+}
+
+/**
+ * What to add to "Ended with an error". An ordinary Python error exits with
+ * code 1, and the traceback above already says what went wrong, so the
+ * number is noise there. Anything else is worth a few words.
+ */
+export function endedHow(code: number | null, signal: number | null): string {
+  if (code === 1) return "";
+  if (code !== null) return ` (exit code ${code})`;
+  // 9 is what the system sends when it runs out of memory.
+  if (signal === 9) return " (the system ended the program, often because it ran out of memory)";
+  return " (the system ended the program)";
+}
+
+/**
+ * The answer box disappears with the run. If the keyboard was in it (or
+ * nowhere), put it back in the code, so the next keystroke is not lost.
+ */
+function returnFocusToEditor(): void {
+  if (typeof document === "undefined") return;
+  const active = document.activeElement;
+  const lost = active === null || active === document.body;
+  if (lost || active.closest(".sp-output__stdin")) activeView()?.focus();
 }
 
 /** Keep this run's curves so the next run can be compared against it. */
@@ -270,16 +337,13 @@ function notifyIfAway(code: number | null, seconds: string): void {
   if (!settings().spawn.notifyWhenDone || document.hasFocus()) return;
   const ran = spawnCommand();
   const file = ran ? baseName(ran.args[ran.args.length - 1] ?? "") : "run";
-  const how =
+  const what =
     outcome() === "ok"
-      ? `exit 0`
+      ? `finished in ${seconds}s`
       : outcome() === "stopped"
-        ? "stopped"
-        : code === null
-          ? "killed"
-          : `exit ${code}`;
-  const verb = outcome() === "croak" ? "failed" : "finished";
-  void notify("SPAWN", `run ${verb}: ${file} · ${how} · ${seconds}s`);
+        ? `was stopped after ${seconds}s`
+        : `ended with an error after ${seconds}s${endedHow(code, null)}`;
+  void notify("SPAWN", `${file} ${what}`);
 }
 
 function startTimer(): void {

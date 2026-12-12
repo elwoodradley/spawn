@@ -24,7 +24,8 @@ import {
   spawnCommand,
   spawnStatus,
 } from "../spawn/controller";
-import { hasCurve } from "../spawn/metrics";
+import { hasCurve, isMetricName } from "../spawn/metrics";
+import { DEFAULT_MAX_LINES } from "../spawn/output";
 import { showContextMenu } from "../ui/ContextMenu";
 import Character, { characterForRun } from "../ui/Character";
 import Icon from "../ui/Icon";
@@ -38,6 +39,16 @@ type Tab = "output" | "run" | "check";
 
 const [tab, setTab] = createSignal<Tab>("output");
 let userPicked = false;
+
+/**
+ * Does this run look like training? Three values of `Score: 10` make a
+ * curve too, and a counting loop must not pull the student away from their
+ * own output. A curve with a metric's name (loss, acc…) or real progress does.
+ */
+function looksLikeTraining(): boolean {
+  if (metrics.progress() !== null || metrics.epoch() !== null) return true;
+  return metrics.series.some((s) => s.points.length >= 3 && isMetricName(s.name));
+}
 
 export function showOutputTab(next: Tab): void {
   userPicked = true;
@@ -77,7 +88,7 @@ export default function OutputPanel() {
     on(
       // A curve, not a count: a beginner's `print(f"Total: {total}")` is read
       // as a metric too, and one value must not hide the program's output.
-      () => hasCurve(metrics.series),
+      () => hasCurve(metrics.series) && looksLikeTraining(),
       (curve) => {
         if (
           curve &&
@@ -92,28 +103,50 @@ export default function OutputPanel() {
   );
   // A tab SPAWN switched to by itself does not carry over: each run starts
   // on its output. A tab the student picked stays.
+  // Check is about the last check, never about a run: pressing Run there
+  // would otherwise look like nothing happened.
   createEffect(
     on(spawnStatus, (status) => {
-      if (status === "running" && !userPicked) setTab("output");
+      if (status === "running" && (!userPicked || tab() === "check")) setTab("output");
+    }),
+  );
+  // The program is asking a question, or has just failed: both are in the
+  // Output tab, and neither may stay hidden behind Metrics.
+  createEffect(
+    on(
+      () => spawnStatus() === "running" && output.promptLine() !== null,
+      (asking) => {
+        if (asking && tab() !== "output") setTab("output");
+      },
+    ),
+  );
+  createEffect(
+    on(outcome, (how) => {
+      if (how === "croak" && tab() === "run" && !userPicked) setTab("output");
     }),
   );
 
   const commandLabel = () => {
     const ran = spawnCommand();
     if (!ran) return "";
-    return `${baseName(ran.program)} ${ran.args.map(baseName).join(" ")} · in ${describeWorkingDirectory(ran.cwd)}`;
+    const file = baseName(ran.args[ran.args.length - 1] ?? "");
+    return `${file} · in ${describeWorkingDirectory(ran.cwd)}`;
   };
 
+  // The exact command, folder and exit code, for whoever needs them.
   const commandTitle = () => {
     const ran = spawnCommand();
-    return ran ? `${ran.program} ${ran.args.join(" ")}\nin ${ran.cwd}` : "";
+    if (!ran) return "";
+    const code = exitCode();
+    const ended = code === null ? "" : `\nexit code ${code}`;
+    return `${ran.program} ${ran.args.join(" ")}\nin ${ran.cwd}${ended}`;
   };
 
   const dotState = () => (spawnStatus() === "running" ? "running" : outcome());
 
   const linesLabel = () => {
     const dropped = output.dropped();
-    return dropped > 0 ? `${output.lines.length} lines · ${dropped} dropped` : "";
+    return dropped > 0 ? `Showing the last ${output.lines.length.toLocaleString()} lines` : "";
   };
 
   const openMore = (e: MouseEvent) => {
@@ -148,19 +181,27 @@ export default function OutputPanel() {
         </span>
         <Show when={spawnCommand()}>
           <span class="sp-output__meta">{formatElapsed(elapsedMs())}</span>
-          <Show when={exitCode() !== null}>
-            <span class="sp-output__meta">exit {exitCode()}</span>
-          </Show>
         </Show>
         <Show when={linesLabel()}>
           <span
             class="sp-output__meta sp-output__dropped"
-            title="The console keeps the last 10,000 lines"
+            title={`Only the last ${DEFAULT_MAX_LINES.toLocaleString()} lines are kept. ${output.dropped().toLocaleString()} older lines were removed.`}
           >
             {linesLabel()}
           </span>
         </Show>
         <span class="sp-output__spacer" />
+        <Show when={tab() === "output"}>
+          <button
+            class="sp-output__button sp-output__clear"
+            disabled={output.lines.length === 0}
+            title="Clear the output"
+            onClick={() => void runCommand("output.clear")}
+          >
+            <Icon name="trash" size={14} />
+            Clear
+          </button>
+        </Show>
         <button
           class="sp-output__button sp-output__icon-button"
           title="More"

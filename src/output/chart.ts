@@ -1,6 +1,9 @@
 /** Pure helpers for the run panel charts: scales, ticks, number formatting. */
 import type { Rate } from "../spawn/metrics";
 
+/** No axis needs more; a guard against a runaway loop, not a layout choice. */
+const MAX_TICKS = 50;
+
 /** Round tick positions covering [min, max] with about `count` steps. */
 export function niceTicks(min: number, max: number, count = 4): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
@@ -14,8 +17,13 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
   const residual = rough / magnitude;
   const step = (residual >= 5 ? 10 : residual >= 2 ? 5 : residual >= 1 ? 2 : 1) * magnitude;
   const start = Math.ceil(min / step) * step;
+  // A range only a rounding error wide (1.0 and 0.9999999999999999) gives a
+  // step too small to move `start`; the loop below would then never end.
+  if (!(step > 0) || start + step === start) return [min, max];
   const ticks: number[] = [];
-  for (let v = start; v <= max + step * 1e-9; v += step) ticks.push(roundTo(v, step));
+  for (let v = start; v <= max + step * 1e-9 && ticks.length < MAX_TICKS; v += step) {
+    ticks.push(roundTo(v, step));
+  }
   return ticks;
 }
 

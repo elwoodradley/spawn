@@ -33,6 +33,10 @@ pub struct SpawnRequest {
     pub cwd: Option<String>,
     #[serde(default)]
     pub env: HashMap<String, String>,
+    /// Pace output to what the frontend can draw; the frontend must then
+    /// call `proc_ack` after each batch. See `child::Flow`.
+    #[serde(default)]
+    pub flow_control: bool,
 }
 
 /// Handles the registry keeps for a live child.
@@ -40,6 +44,7 @@ struct Handle {
     pid: Option<u32>,
     stdin: Arc<Mutex<Option<tokio::process::ChildStdin>>>,
     kill: Option<oneshot::Sender<()>>,
+    flow: child::Flow,
 }
 
 /// All live children, keyed by a SPAWN-side id (not the OS pid, which the
@@ -110,6 +115,7 @@ pub fn launch(
     let id = registry.allocate_id();
     let (kill_tx, kill_rx) = oneshot::channel();
     let spawned = child::spawn(request)?;
+    let flow = child::Flow::new(request.flow_control);
 
     registry.insert(
         id,
@@ -117,12 +123,13 @@ pub fn launch(
             pid: spawned.pid(),
             stdin: Arc::clone(&spawned.stdin),
             kill: Some(kill_tx),
+            flow: flow.clone(),
         },
     );
 
     let registry_for_task = Arc::clone(registry);
     tokio::spawn(async move {
-        child::run(spawned, kill_rx, on_event).await;
+        child::run(spawned, kill_rx, flow, on_event).await;
         registry_for_task.remove(id);
     });
 
@@ -163,10 +170,25 @@ pub async fn proc_close_stdin(registry: State<'_, Arc<ProcRegistry>>, id: u32) -
 
 #[tauri::command]
 pub async fn proc_kill(registry: State<'_, Arc<ProcRegistry>>, id: u32) -> Result<()> {
-    let mut handle = registry.remove(id).ok_or(Error::NoSuchProcess(id))?;
-    if let Some(kill) = handle.kill.take() {
+    // The entry stays until the run task removes it, so a second Stop (or
+    // quitting the app) can still reach a child that is slow to die. A child
+    // that has already gone is not an error: Stop pressed in the instant a
+    // program finishes has simply nothing left to do.
+    let kill = lock_or_recover(&registry.procs)
+        .get_mut(&id)
+        .and_then(|handle| handle.kill.take());
+    if let Some(kill) = kill {
         // The receiver may already be gone if the child exited on its own.
         let _ = kill.send(());
+    }
+    Ok(())
+}
+
+/// The frontend has drawn the last batch of output; send the next one.
+#[tauri::command]
+pub async fn proc_ack(registry: State<'_, Arc<ProcRegistry>>, id: u32) -> Result<()> {
+    if let Some(handle) = lock_or_recover(&registry.procs).get(&id) {
+        handle.flow.ack.notify_one();
     }
     Ok(())
 }

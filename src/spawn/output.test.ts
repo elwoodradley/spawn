@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { OutputModel, stripAnsi } from "./output";
+import { MAX_LINE_CHARS, OutputModel, stripAnsi } from "./output";
 
 /** A model whose flush only runs when the test asks. */
 function model(maxLines?: number) {
@@ -302,5 +302,149 @@ describe("OutputModel housekeeping", () => {
       ["stdout", "no newline"],
       ["system", "exited"],
     ]);
+  });
+});
+
+describe("OutputModel under a flood", () => {
+  it("cuts lines the cap would drop before they are written", () => {
+    const { m, flushed } = model(3);
+    m.append("stdout", "a\nb\nc\nd\n");
+    m.append("stdout", "e\nf\n");
+    expect(flushed()).toEqual([
+      ["stdout", "d"],
+      ["stdout", "e"],
+      ["stdout", "f"],
+    ]);
+    expect(m.dropped()).toBe(3);
+  });
+
+  it("keeps an unfinished last line when it cuts", () => {
+    const { m, flushed } = model(2);
+    m.append("stdout", "a\nb\nc\nName: ");
+    expect(flushed()).toEqual(
+      [
+        ["stdout", "b"],
+        ["stdout", "c"],
+        ["stdout", "Name: "],
+      ].slice(-2),
+    );
+    expect(m.promptLine()).not.toBeNull();
+  });
+
+  it("does not join what survives a cut onto an older unfinished line", () => {
+    const { m, flushed } = model(2);
+    m.append("stdout", "old");
+    m.flush();
+    m.append("stdout", " tail\na\nb\nc\n");
+    expect(flushed()).toEqual([
+      ["stdout", "b"],
+      ["stdout", "c"],
+    ]);
+  });
+
+  it("never cuts notes from SPAWN itself", () => {
+    const { m, flushed } = model(4);
+    m.append("stdout", "a\nb\n");
+    m.system("Finished in 1.0s");
+    m.append("stdout", "c\nd\ne\n");
+    const lines = flushed();
+    expect(lines).toContainEqual(["system", "Finished in 1.0s"]);
+    expect(lines[lines.length - 1]).toEqual(["stdout", "e"]);
+  });
+
+  it("leaves a batch that fits alone", () => {
+    const { m, flushed } = model(5);
+    m.append("stdout", "a\nb\n");
+    expect(flushed()).toEqual([
+      ["stdout", "a"],
+      ["stdout", "b"],
+    ]);
+    expect(m.dropped()).toBe(0);
+  });
+
+  it("continues a line with no break on a new row past the length limit", () => {
+    const { m } = model();
+    m.append("stdout", ".".repeat(MAX_LINE_CHARS + 5));
+    m.flush();
+    expect(m.lines.map((l) => l.text.length)).toEqual([MAX_LINE_CHARS, 5]);
+  });
+});
+
+describe("OutputModel.whenFlushed", () => {
+  it("calls back at once when nothing is waiting to be drawn", () => {
+    const { m } = model();
+    let calls = 0;
+    m.whenFlushed(() => calls++);
+    expect(calls).toBe(1);
+  });
+
+  it("waits for the flush that draws what was appended", () => {
+    const { m } = model();
+    let calls = 0;
+    m.append("stdout", "x\n");
+    m.whenFlushed(() => calls++);
+    expect(calls).toBe(0);
+    m.flush();
+    expect(calls).toBe(1);
+    m.flush();
+    expect(calls).toBe(1);
+  });
+
+  it("does not leave a caller waiting when the output is cleared", () => {
+    const { m } = model();
+    let calls = 0;
+    m.append("stdout", "x\n");
+    m.whenFlushed(() => calls++);
+    m.clear();
+    expect(calls).toBe(1);
+  });
+});
+
+describe("OutputModel.promptLine with a quiet period", () => {
+  function waiting() {
+    let confirm: (() => void) | null = null;
+    let cancelled = 0;
+    const m = new OutputModel({
+      schedule: () => {},
+      promptDelay: (fn) => {
+        confirm = fn;
+        return () => {
+          confirm = null;
+          cancelled++;
+        };
+      },
+    });
+    return { m, confirm: () => confirm?.(), cancelled: () => cancelled };
+  }
+
+  it("is not a question until the line has stayed quiet", () => {
+    const { m, confirm } = waiting();
+    m.append("stdout", "Name: ");
+    m.flush();
+    expect(m.promptLine()).toBeNull();
+    confirm();
+    expect(m.promptLine()).not.toBeNull();
+  });
+
+  it("never asks when more output follows straight away", () => {
+    const { m, confirm, cancelled } = waiting();
+    m.append("stdout", "Loading");
+    m.flush();
+    m.append("stdout", " done\n");
+    m.flush();
+    expect(cancelled()).toBe(1);
+    confirm();
+    expect(m.promptLine()).toBeNull();
+  });
+
+  it("keeps the question while the answer is echoed onto its line", () => {
+    const { m, confirm } = waiting();
+    m.append("stdout", "Name: ");
+    m.flush();
+    confirm();
+    const asked = m.promptLine();
+    m.append("stdout", "S");
+    m.flush();
+    expect(m.promptLine()).toBe(asked);
   });
 });

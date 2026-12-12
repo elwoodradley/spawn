@@ -110,6 +110,7 @@ pub async fn pool_start(
         args: vec!["-u".into(), script.to_string_lossy().into_owned()],
         cwd,
         env,
+        flow_control: false,
     };
     let id = launch(&procs, &request, on_proc)?;
 
