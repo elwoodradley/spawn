@@ -56,6 +56,8 @@ export const THRESHOLDS = {
 } as const;
 
 const LOSS_LIKE = /loss|nll|cost|error|err$/i;
+/** Names that mean a training loss whatever else the program prints. */
+const SURELY_LOSS = /loss|nll/i;
 const BOUNDED = /acc|accuracy|precision|recall|f1|auc|iou|dice/i;
 const ORDER: Record<FindingKind, number> = {
   nan: 0,
@@ -70,8 +72,12 @@ const ORDER: Record<FindingKind, number> = {
 export function analyzeHealth(input: HealthInput): Finding[] {
   const unit = input.xUnit ?? "sample";
   const out: Finding[] = [];
+  // "errors: 0" in a file-checking loop and "cost: 4.99" in a shopping list
+  // are not a model failing to train. Those looser names only count when the
+  // run looks like training: it printed epochs or steps.
+  const training = unit !== "sample";
   for (const group of groupSeries(input.series)) {
-    if (LOSS_LIKE.test(group.metric)) {
+    if (LOSS_LIKE.test(group.metric) && (training || SURELY_LOSS.test(group.metric))) {
       const over = overfitting(group, unit);
       if (over) out.push(over);
       for (const s of groupLines(group)) {
