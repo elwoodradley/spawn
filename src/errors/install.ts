@@ -45,13 +45,20 @@ export function isSystemPython(path: string): boolean {
 
 export function installPlan(input: InstallInput): InstallPlan {
   const { packageName, uv, interpreter, interpreterSource, projectRoot, hasPyproject } = input;
-  if (!interpreter || interpreterSource === "system" || isSystemPython(interpreter)) {
+  // A Python shared by the whole computer: the system's own, Homebrew's, or
+  // one uv manages. Installing into those is refused by the tools themselves
+  // ("externally managed"), so the button would only ever fail there.
+  const shared =
+    interpreterSource === "system" ||
+    interpreterSource === "homebrew" ||
+    interpreterSource === "uvManaged";
+  if (!interpreter || shared || isSystemPython(interpreter)) {
     return {
       kind: "select-interpreter",
-      label: "Create a .venv first",
+      label: "Set up this project first",
       reason: interpreter
-        ? "The selected interpreter is the operating system's own Python, which SPAWN never installs into. Create a project environment, then install there."
-        : "No Python Interpreter is selected.",
+        ? "This Python is shared by the whole computer, so SPAWN does not install into it. Create an environment for this project (a folder inside it where its packages live), then install there."
+        : "SPAWN does not know which Python to use yet.",
     };
   }
   if (uv && interpreterSource === "broodVenv" && hasPyproject && projectRoot) {

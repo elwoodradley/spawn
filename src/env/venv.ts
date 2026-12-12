@@ -11,6 +11,7 @@ import { output } from "../spawn/controller";
 import {
   candidates,
   refreshInterpreters,
+  selectedInterpreter,
   selectInterpreter,
   setEnvError,
   uvAvailable,
@@ -30,17 +31,36 @@ function describe(err: unknown): string {
  * panel; on success the new interpreter is selected. Never runs without the
  * person's click.
  */
+/** How to create `.venv`: with uv when it is there, with Python itself otherwise. */
+export function venvCommand(
+  uv: string | null,
+  python: string | null,
+  sync: boolean,
+): { program: string; args: string[]; display: string } | null {
+  if (uv) {
+    const args = sync ? ["sync"] : ["venv"];
+    return { program: uv, args, display: `uv ${args.join(" ")}` };
+  }
+  if (!python || sync) return null;
+  return { program: python, args: ["-m", "venv", ".venv"], display: "python -m venv .venv" };
+}
+
 export async function createProjectVenv(sync: boolean): Promise<void> {
   const root = brood();
   const uv = uvAvailable();
-  if (!root || !uv || creatingVenv()) return;
-  const args = sync ? ["sync"] : ["venv"];
+  if (!root || creatingVenv()) return;
+  // Without uv, Python can still make an environment by itself. That is the
+  // way forward on a fresh machine with nothing but the system Python.
+  const python = selectedInterpreter();
+  const command = venvCommand(uv, python, sync);
+  if (!command) return;
+  const { program, args, display } = command;
   setCreatingVenv(true);
   setEnvError(null);
-  output.system(`uv ${args.join(" ")} · in ${root}`);
+  output.system(`Creating an environment for this project (${display})`);
   try {
     const code = await new Promise<number | null>((resolve, reject) => {
-      spawnProcess({ program: uv, args, cwd: root, env: {} }, (event) => {
+      spawnProcess({ program, args, cwd: root, env: {} }, (event) => {
         if (event.kind === "stdout") output.append("stdout", event.text);
         else if (event.kind === "stderr") output.append("stderr", event.text);
         else if (event.kind === "exit") resolve(event.code);
@@ -48,10 +68,10 @@ export async function createProjectVenv(sync: boolean): Promise<void> {
       }).catch(reject);
     });
     if (code !== 0) {
-      setEnvError(`uv ${args.join(" ")} exited with code ${code ?? "?"}`);
+      setEnvError("Creating the environment did not work. The results show what went wrong.");
       return;
     }
-    output.system("environment ready");
+    output.system("The environment is ready. Packages you install now go into this project.", "ok");
     await refreshInterpreters(root);
     const created = candidates().find((c) => c.source === "broodVenv");
     if (created) await selectInterpreter(created.path);

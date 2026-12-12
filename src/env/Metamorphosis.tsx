@@ -41,7 +41,11 @@ export default function Metamorphosis() {
     () => (metamorphosisOpen() ? brood() : null),
     async (root) => (root ? pathExists(`${root}/pyproject.toml`) : false),
   );
-  const offerVenv = () => brood() !== null && uvAvailable() !== null && !projectHasVenv();
+  // uv is the quick way; without it Python makes the environment itself.
+  const offerVenv = () =>
+    brood() !== null &&
+    !projectHasVenv() &&
+    (uvAvailable() !== null || selectedInterpreter() !== null);
 
   return (
     <Show when={metamorphosisOpen()}>
@@ -59,29 +63,34 @@ export default function Metamorphosis() {
         </header>
         <Show when={candidates().length === 0}>
           <p class="sp-meta__empty">
-            No Python found. Install uv or create a .venv in the project.
+            SPAWN could not find Python on this computer. Install Python (from python.org, or with
+            your system's package manager), then press Refresh.
           </p>
         </Show>
         <Show when={interpreterWarning()}>{(w) => <p class="sp-meta__warning">{w()}</p>}</Show>
         <Show when={offerVenv()}>
           <div class="sp-meta__create">
-            <span class="sp-meta__create-text">This project has no environment of its own.</span>
+            <span class="sp-meta__create-text">
+              This project has no environment of its own. An environment is a folder (.venv) inside
+              the project where packages such as numpy are installed, separate from the Python the
+              rest of the computer uses.
+            </span>
             <button
               class="sp-meta__action"
               disabled={creatingVenv()}
-              title={`Runs: uv venv (in ${brood() ?? ""})`}
+              title={`Runs: ${uvAvailable() ? "uv venv" : "python -m venv .venv"} (in ${brood() ?? ""})`}
               onClick={() => void createProjectVenv(false)}
             >
-              {creatingVenv() ? "Working…" : "Create .venv with uv"}
+              {creatingVenv() ? "Working…" : "Create an environment for this project"}
             </button>
-            <Show when={hasPyproject()}>
+            <Show when={hasPyproject() && uvAvailable() !== null}>
               <button
                 class="sp-meta__action"
                 disabled={creatingVenv()}
                 title={`Runs: uv sync (in ${brood() ?? ""}) — creates .venv and installs the dependencies from pyproject.toml`}
                 onClick={() => void createProjectVenv(true)}
               >
-                {creatingVenv() ? "Working…" : "uv sync (create + install dependencies)"}
+                {creatingVenv() ? "Working…" : "Create it and install this project's packages"}
               </button>
             </Show>
           </div>

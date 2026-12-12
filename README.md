@@ -36,22 +36,22 @@ idle, running, finished, or ended with an error.
 
 ## What it does
 
-| Feature                 | What it does                                                                                                                                                                                   |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run with live output    | F5 runs a file; what it prints and its `input()` questions stream into the results panel. Traceback lines in your own files link to file and line. Runs from the file's own folder.            |
-| Interactive Console     | Persistent kernel. Shift+Enter runs a `# %%` cell, Alt+Enter a selection, in the same live state. Bare values echo. Variables pane. No extra packages needed in your environment.              |
-| Inline plots and tables | In the Interactive Console: matplotlib and seaborn figures in the results on the theme's colours; a scrollable DataFrame viewer; array inspector with stats and a heatmap; confusion matrices. |
-| Values beside your code | After a console run, each assignment shows what it now holds at the end of its line: `x = data[:, 2]  → (400,) float64`.                                                                       |
-| Metrics tab             | Live loss and metric curves, progress, ETA and iteration rate parsed from what your script prints (tqdm, `loss: 0.234`, `epoch 3/10`, or your own pattern).                                    |
-| Training notes          | Plain-language notes above the charts when validation loss starts rising, loss turns NaN or explodes, or training stalls, with a marker on the chart.                                          |
-| Compare runs            | Every run keeps its code. Pick two and read "Learning rate went 0.01 → 0.1, final val_acc dropped 8%", with the metric table and the code diff.                                                |
-| Error cards             | Under a traceback, what went wrong in plain words for the errors beginners hit most, with a fix button where one exists (install a missing package into the project's `.venv`).                |
-| Dataset checks          | A new DataFrame gets a short report: missing values, class imbalance, likely leakage, features on very different scales.                                                                       |
-| Check before submitting | F6 runs the file from a fresh start, checks the Python version, every file path it opens, and your tests, and ends in a green or red checklist.                                                |
-| Code help               | pyright over LSP (optional): suggestions as you type, problems at Essential / Standard / Strict, hover docs plus the live value, go-to-definition, references, rename in one file.             |
-| Python environments     | Finds the project's `.venv`, uv and Homebrew Pythons before the system one, warns when you are on the system Python, and creates a `.venv` with uv in one click.                               |
-| Handouts                | Open a `.docx` assignment in a tab next to your code.                                                                                                                                          |
-| Theming as data         | Every colour, font, spacing and radius is a token in a JSON file. Editor, chrome, output and plots theme together.                                                                             |
+| Feature                 | What it does                                                                                                                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run with live output    | F5 runs a file; what it prints and its `input()` questions stream into the results panel. Traceback lines in your own files link to file and line. Runs from the file's own folder.                  |
+| Interactive Console     | Persistent kernel. Shift+Enter runs a `# %%` cell, Alt+Enter a selection, in the same live state. Bare values echo. Variables pane. No extra packages needed in your environment.                    |
+| Inline plots and tables | In the Interactive Console: matplotlib and seaborn figures in the results on the theme's colours; a scrollable DataFrame viewer; array inspector with stats and a heatmap; confusion matrices.       |
+| Values beside your code | After a console run, each assignment shows what it now holds at the end of its line: `x = data[:, 2]  → (400,) float64`.                                                                             |
+| Metrics tab             | Live loss and metric curves, progress, ETA and iteration rate parsed from what your script prints (tqdm, `loss: 0.234`, `epoch 3/10`, or your own pattern).                                          |
+| Training notes          | Plain-language notes above the charts when validation loss starts rising, loss turns NaN or explodes, or training stalls, with a marker on the chart.                                                |
+| Compare runs            | Every run keeps its code. Pick two and read "Learning rate went 0.01 → 0.1, final val_acc dropped 8%", with the metric table and the code diff.                                                      |
+| Error cards             | Under a traceback, what went wrong in plain words for the errors beginners hit most, with a fix button where one exists (install a missing package into the project's `.venv`).                      |
+| Dataset checks          | A new DataFrame gets a short report: missing values, class imbalance, likely leakage, features on very different scales.                                                                             |
+| Check before submitting | F6 runs the file from a fresh start, checks the Python version, every file path it opens, and your tests, and ends in a green or red checklist.                                                      |
+| Code help               | pyright over LSP (optional): suggestions as you type, problems at Essential / Standard / Strict, hover docs plus the live value, go-to-definition, references, rename in one file.                   |
+| Python environments     | Finds the project's `.venv`, uv and Homebrew Pythons before the system one, warns when you are on the system Python, and creates a project environment in one click (with uv, or Python's own venv). |
+| Handouts                | Open a `.docx` assignment in a tab next to your code.                                                                                                                                                |
+| Theming as data         | Every colour, font, spacing and radius is a token in a JSON file. Editor, chrome, output and plots theme together.                                                                                   |
 
 Every notice is a fixed, hand-written rule that runs on your machine. Nothing
 is sent anywhere. A debugger is next on the [roadmap](docs/ROADMAP.md).

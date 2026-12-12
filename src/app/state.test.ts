@@ -9,7 +9,7 @@ vi.mock("../ipc", () => ({
   setSetting: () => Promise.resolve(),
 }));
 
-const { brood, closeProject, lastCroak, openBrood, openRecentBrood, setTabs, tabs } =
+const { brood, closeProject, lastCroak, leftBehind, openBrood, openRecentBrood, setTabs, tabs } =
   await import("./state");
 const { addRecentBrood, recentBroods } = await import("./recent");
 
@@ -35,5 +35,36 @@ describe("closing a project", () => {
     await closeProject();
     expect(tabs()).toEqual([]);
     expect(brood()).toBeNull();
+  });
+});
+
+describe("switching to another project", () => {
+  it("closes the saved tabs of the project left behind", () => {
+    openBrood("/home/me/course");
+    setTabs([
+      { path: "/home/me/course/a.py", name: "a.py" },
+      { path: "/tmp/loose.py", name: "loose.py" },
+    ]);
+    openBrood("/home/me/other");
+    // The old project's file goes; a file from neither project stays.
+    expect(tabs().map((t) => t.path)).toEqual(["/tmp/loose.py"]);
+    setTabs([]);
+  });
+
+  it("keeps tabs when the same project is opened again", () => {
+    openBrood("/home/me/course");
+    setTabs([{ path: "/home/me/course/a.py", name: "a.py" }]);
+    openBrood("/home/me/course");
+    expect(tabs()).toHaveLength(1);
+    setTabs([]);
+  });
+
+  it("never closes a tab with unsaved changes, or one inside the new project", () => {
+    expect(leftBehind("/p/old/a.py", "/p/old", "/p/new", true)).toBe(false);
+    expect(leftBehind("/p/old/a.py", "/p/old", "/p/new", false)).toBe(true);
+    // Opening a subfolder of the current project keeps the files inside it.
+    expect(leftBehind("/p/old/sub/a.py", "/p/old", "/p/old/sub", false)).toBe(false);
+    // A sibling whose name merely starts the same is a different folder.
+    expect(leftBehind("/p/old2/a.py", "/p/old", "/p/new", false)).toBe(false);
   });
 });

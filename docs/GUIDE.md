@@ -113,7 +113,10 @@ Other Linux systems and Windows are covered in the
 The start page has three choices:
 
 - **New file** asks where to save the file and what to call it, then opens it
-  empty. The folder you save it in becomes the project.
+  empty. The folder you save it in becomes the project, unless that folder is
+  your home folder, Documents, Desktop or Downloads: make a folder for your
+  code if you want Files to show its neighbours. Opening a different project
+  closes the saved tabs of the one before.
 - **Try an example** copies nine short programs (`01_hello.py` to
   `09_fix_the_mistake.py`) to `Documents/SPAWN Examples` and opens the first.
   They are your copies: change them, break them, run them. Choosing Try an
@@ -197,9 +200,15 @@ On Windows, Python from python.org is found even if "Add to PATH" was left
 unticked during install, and so are pyenv-win installs. Conda and Anaconda
 environments are not searched yet; pick one with "Browse for a Python…".
 
-If the project has no environment, the picker offers **Create .venv with uv**
-(runs `uv venv`), and **uv sync** when a `pyproject.toml` exists, which also
-installs the declared dependencies. The exact command is in the button's
+If the project has no environment, the picker offers **Create an environment
+for this project**. An environment is a folder (`.venv`) inside the project
+where packages such as numpy are installed. It runs `uv venv`, or
+`python -m venv .venv` when uv is not installed. With uv and a
+`pyproject.toml` there is also **Create it and install this project's
+packages** (`uv sync`). SPAWN only installs packages into a project's own
+environment, never into a Python the whole computer shares (the system's,
+Homebrew's or one managed by uv); the error card offers **Set up this project
+first** there. The exact command is in the button's
 tooltip; nothing runs until you click. "Browse for a Python…" lets you point
 at any interpreter; the choice is remembered per project. The bar also shows
 numpy and torch versions and the torch device once the interpreter is probed.
@@ -232,9 +241,9 @@ ever does not freeze SPAWN: it is slowed down, and you press Stop. Only the
 last 10,000 lines are kept, and the results say so. A line with no line break
 continues on a new row after 20,000 characters.
 
-**Output from earlier runs stays.** Each run adds to the output. The Clear
-button (the bin icon in the results header) empties it, and Settings › Run ›
-"Clear the output on each run" does that for you.
+**Each run starts with empty output.** To keep earlier runs above the new
+one, turn off Settings › Run › "Clear the output on each run". The Clear
+button (the bin icon in the results header) empties the output at any time.
 
 **Which tab shows.** Pressing Run shows the Output tab if Check was showing.
 SPAWN switches to Metrics by itself only when the run looks like training (a
@@ -347,8 +356,8 @@ Put `# %%` lines in your file to make cells. Then:
 Each `# %%` line also has a small run button at its end. Lines above the
 first `# %%` (usually the imports) are a cell too, with their own run button
 on the first line; run them first. A
-file with no `# %%` lines is one cell, so Shift+Enter runs the whole file in
-the console. A syntax error in a cell is reported on its real line in the
+file with no `# %%` lines has no cells: Shift+Enter is an ordinary Enter
+there, and Ctrl+Shift+F5 runs the whole file in the console. A syntax error in a cell is reported on its real line in the
 file.
 
 The first run starts the console under the selected interpreter (the status

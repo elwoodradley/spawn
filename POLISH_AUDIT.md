@@ -8,13 +8,13 @@ keep going instead of giving up?
 
 ## Summary (end of the first session, 2026-12-11)
 
-Of 93 entries: 8 fixed and seen working in the app, 43 fixed with tests but
-not yet exercised by hand, 7 partly fixed, 35 open. Tests went from 593 to
-730 and all pass, with lint, type checks, `cargo clippy` and `cargo test`
+Of 93 entries: 10 fixed and seen working in the app, 49 fixed with tests but
+not yet exercised by hand, 6 partly fixed, 28 open. Tests went from 593 to
+739 and all pass, with lint, type checks, `cargo clippy` and `cargo test`
 clean. The console's own test file passes on Python 3.9, 3.12 and 3.14.
 Everything is on the branch `polish-pass`; nothing is pushed or merged.
 
-The fixes were committed in twelve groups by area, not one commit per entry
+The fixes were committed in thirteen groups by area, not one commit per entry
 as planned: several entries changed the same files, and splitting them by
 hand risked commits that did not build. Each commit message lists its
 entries.
@@ -51,14 +51,6 @@ entries.
   held about 1.7 GB while a program printed for ever. It no longer grows
   without limit. A windowed output list would fix it (86).
 - **Charts under Run** (12) still open in a separate Python window.
-- **The Install button** (18) is still offered for Homebrew and uv-managed
-  Pythons, where it fails. Waiting on decision 2.
-- **A misspelled part of a known package** (21, `sklearn.cross_validation`)
-  now says the right thing but still shows an Install button, because an
-  existing test requires one for `cv2.aruco`.
-- **Tests in a `tests/` folder without pytest** (24) now give a warning that
-  says why, but still do not run; the fix is blocked by a test that asserts
-  the `-t .` argument.
 - **Dialogs** (49): shortcuts no longer fire behind them, but Escape can
   still stop working and focus is not returned on close.
 - **Save / Don't save / Cancel** (32 step 2) is not done; prompts still only
@@ -69,10 +61,9 @@ entries.
 
 ### What remains, in order
 
-1. Decisions 1 to 5 below, plus two more that came up: whether opening a
-   project should close the previous project's tabs (35), and whether the two
-   tests named above may change.
-2. Entries 12, 18, 19, 36, 37: the first hour of a data-science beginner.
+1. Entries 12, 36, 37: the first hour of a data-science beginner.
+2. The environment picker should close once the environment is made, and its
+   badges and warning still use terms a beginner does not know (58).
 3. Entries 40, 43, 47: pasted tabs, non-Python files, Save as.
 4. Entries 35, 39, 42, 44, 46, 52, 54 to 58.
 5. Tiers 4 to 6.
@@ -212,18 +203,18 @@ print("still going")`: after 30 s the web view held 6.3 GB, the timer stuck
 - [~] **17. A program that prints nothing ends with no explanation** (read).
   Where: `src/spawn/controller.ts:224-226`. Fix: "Your program ran without
   printing anything. Use print(...) to show a result." Size S.
-- [ ] **18. The Install button fails on Homebrew and uv-managed Pythons**
+- [x] **18. The Install button fails on Homebrew and uv-managed Pythons**
       (reproduced). The command is refused as "externally managed" and the card
       says "exited with code 2". Where: `src/errors/install.ts:46-81`. Fix: treat
       those like the system Python and offer to set up the project first. Needs
       the owner's nod: `install.test.ts:54` asserts the failing behaviour. Size S.
-- [ ] **19. "Create a .venv first" is a dead end without uv** (read). Where:
+- [x] **19. "Create a .venv first" is a dead end without uv** (read). Where:
       `src/env/Metamorphosis.tsx:44`, `src/env/venv.ts:36`. Fix: fall back to
       `python -m venv`; plain wording. Size M.
 - [~] **20. A file named `random.py` gets a wrong card or none** (reproduced).
   Where: `src/errors/librarySyntax.ts:168-203`. Fix: a "your file hides the
   real module" card. Size M.
-- [p] **21. A misspelled submodule is "not installed", with an Install button
+- [~] **21. A misspelled submodule is "not installed", with an Install button
   that loops** (reproduced). `sklearn.cross_validation`, `matplotlib.pylot`.
   Where: `src/errors/library.ts:27-70`. Size S.
 - [x] **22. Tabs slide under Run and the active tab is not kept in view**
@@ -234,7 +225,7 @@ print("still going")`: after 30 s the web view held 6.3 GB, the timer stuck
   (reproduced). `open("scores.txt","w")` then read; `try/except
 FileNotFoundError`; `os.path.exists`. Where: `src/check/paths.ts:58-64`,
   `src/check/pathScan.ts:209-291`. Size M.
-- [p] **24. Check's Tests item goes red when pytest is missing** (reproduced).
+- [~] **24. Check's Tests item goes red when pytest is missing** (reproduced).
   `-t .` breaks unittest discovery for a normal `tests/` folder. Where:
   `src/check/tests.ts:69-72`. Size S.
 - [~] **25. Typing a font size gives the wrong number** (read). "14" becomes
@@ -284,9 +275,9 @@ index`); `int('12.5')`; EOF card says "stdin row"; `name = Sam` only says
   enabled on the start page and does nothing; on a non-`.py` file it is
   disabled with the tooltip "Run this file". Where: `src/ui/TopBar.tsx:103-107`.
   Size S.
-- [ ] **35. Opening a project keeps the previous project's tabs** (seen).
-      Seventeen tabs from one folder showed inside another. Where:
-      `src/app/state.ts:48-51`. Size S.
+- [~] **35. Opening a project keeps the previous project's tabs** (seen).
+  Seventeen tabs from one folder showed inside another. Where:
+  `src/app/state.ts:48-51`. Size S.
 - [ ] **36. A file opened from another folder runs with the old project's
       Python** (seen). `first_model.py` beside its own `.venv` reported "pandas
       isn't installed". Where: `src/app/window.ts`, `src/env/store.ts`. Size M.
@@ -296,9 +287,9 @@ index`); `int('12.5')`; EOF card says "stdin row"; `name = Sam` only says
 - [~] **38. The first "run" button a learner sees gives NameError** (seen).
   Lines above the first `# %%` (the imports) have no run button. Where:
   `src/editor/cells.ts`. Fix: treat the top section as a cell. Size S.
-- [ ] **39. Shift+Enter runs the whole file in the console when it has no
-      `# %%` lines**, and runs prose in `.txt` files (read). Where:
-      `src/editor/cellDecorations.ts:128-134`. Owner's call. Size S.
+- [~] **39. Shift+Enter runs the whole file in the console when it has no
+  `# %%` lines**, and runs prose in `.txt` files (read). Where:
+  `src/editor/cellDecorations.ts:128-134`. Owner's call. Size S.
 - [ ] **40. Pasted tabs and non-breaking spaces are invisible** (read). The
       top cause of beginner IndentationErrors. Where:
       `src/editor/createEditor.ts:39-70`. Fix: convert on paste in `.py` files;
@@ -316,11 +307,11 @@ index`); `int('12.5')`; EOF card says "stdin row"; `name = Sam` only says
 - [~] **45. A syntax error in a console cell points at the wrong line and
   into Python's own `ast.py`** (reproduced). Where:
   `src-tauri/src/pool/pool.py:988-990, 1015-1021`. Size S.
-- [ ] **46. Per-project settings may never be saved on Linux and macOS**
-      (read). The file scope does not cover dot-folders, so
-      `.spawn/project.json` is refused. Where:
-      `src-tauri/capabilities/default.json:27-37`. Needs the owner's nod: it
-      changes what the file permission covers. Size S.
+- [~] **46. Per-project settings may never be saved on Linux and macOS**
+  (read). The file scope does not cover dot-folders, so
+  `.spawn/project.json` is refused. Where:
+  `src-tauri/capabilities/default.json:27-37`. Needs the owner's nod: it
+  changes what the file permission covers. Size S.
 - [ ] **47. No "Save as"** (read). A file whose folder vanished can never be
       saved. Where: `src/app/appCommands.ts:112-121`. Size M.
 - [~] **48. The Theme submenu runs off the bottom of the window** (read).
@@ -341,13 +332,13 @@ Val Loss: 0.61`, `Epoch [1/10], Step [100/600]`, `Accuracy: 92.5%`. Where:
 - [~] **53. Console start failures use internal words and leave a process
   behind** (read). "the pool never connected". Where:
   `src-tauri/src/pool/mod.rs:135-153`, `src/pool/live.ts:130-153`. Size S.
-- [ ] **54. Output is not cleared between runs by default** (seen). An old
-      error stays above the new run. Where: `src/app/settings.ts:62`. Owner's
-      call: changing the default changes daily behaviour.
-- [ ] **55. New file opens a Save dialog in an unrelated folder** (seen). It
-      defaulted to the last project. Also the file's folder becomes the project,
-      even Documents or Desktop. Where: `src/app/appCommands.ts:42-61`. Owner's
-      call on the second half. Size S.
+- [~] **54. Output is not cleared between runs by default** (seen). An old
+  error stays above the new run. Where: `src/app/settings.ts:62`. Owner's
+  call: changing the default changes daily behaviour.
+- [p] **55. New file opens a Save dialog in an unrelated folder** (seen). It
+  defaulted to the last project. Also the file's folder becomes the project,
+  even Documents or Desktop. Where: `src/app/appCommands.ts:42-61`. Owner's
+  call on the second half. Size S.
 - [ ] **56. macOS menu bar is nearly empty** (seen). File has only "Close
       Tab"; no New, Open, Save, Run or Help. Where: `src-tauri/src/menu.rs`.
       Size M.
@@ -508,20 +499,26 @@ end="")` forever. Where: `src/spawn/output.ts:251-268`. Fix with entry 1.
 
 ---
 
-## Decisions for the owner
+## Decisions (made 2026-12-11; the owner asked for the call that is best for a beginner)
 
-1. **Clear the results on each Run by default?** (entry 54)
-2. **Stop treating Homebrew and uv-managed Pythons as installable** (entry
-   18): requires changing a test that asserts today's failing behaviour.
-3. **Let the file permission cover dot-folders** (entry 46) so per-project
-   settings save. It makes the existing "any path" rule mean what it says.
-4. **Should a lone file make its folder the project?** (entry 55)
-5. **Should Shift+Enter do nothing in a file with no `# %%` lines?** (entry 39)
-6. **Should opening a project close the previous project's tabs?** (entry 35)
-7. **May two existing tests change?** `src/check/tests.test.ts:56` asserts the
-   `-t .` argument that stops unittest finding tests (entry 24), and
-   `src/errors/match.test.ts:62` asserts an Install button for a missing part
-   of an installed package (entry 21).
+1. **Results are cleared on each Run by default** (54). An old error left
+   above a new run reads as the new run failing. The setting is still there.
+   Installs that already have the setting saved keep their saved value.
+2. **SPAWN installs packages only into a project's own environment** (18).
+   For Homebrew, uv-managed and system Pythons the card offers "Set up this
+   project first". The environment can now be created without uv, using
+   Python's own venv (19). Seen working in the app.
+3. **The file permission covers dot-folders** (46), so `.spawn/project.json`
+   can be read and written. Not confirmed in the app.
+4. **A lone file makes its folder the project, except in the home folder,
+   Documents, Desktop and Downloads** (55). The Save dialog's starting folder
+   is unchanged.
+5. **Shift+Enter is an ordinary Enter in a file with no `# %%` lines** (39).
+   The menu commands still run a plain file in the console.
+6. **Opening a different project closes the saved tabs of the one before**
+   (35). Unsaved tabs and files outside both projects stay.
+7. **Both tests were changed** (21, 24): unittest discovery no longer passes
+   `-t .`, and a missing part of an installed package gets no Install button.
 
 ## Later (out of scope for this pass)
 

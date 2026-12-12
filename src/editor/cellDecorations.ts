@@ -18,7 +18,7 @@ import {
 } from "@codemirror/view";
 
 import { runCommand } from "../app/commands";
-import { cellAt, parseCells, type CellRange } from "./cells";
+import { cellAt, hasCellMarkers, parseCells, type CellRange } from "./cells";
 
 /** Who runs a cell when its button is clicked. Set by the pool commands. */
 let runCellAt: ((view: EditorView, pos: number) => void) | null = null;
@@ -130,10 +130,22 @@ const cellGutter = gutter({
 });
 
 /** Keys that CodeMirror would otherwise consume. */
+/**
+ * Shift+Enter runs a cell only in a file that has cells. In a plain file it
+ * is almost always a slip (Shift still held after a capital letter or a
+ * quote), and running the whole file in the Interactive Console, input()
+ * calls and all, is a surprising answer to a slip. There it is an ordinary
+ * Enter. The menu commands still run a plain file in the console on purpose.
+ */
+const inCellFile =
+  (id: string) =>
+  (view: EditorView): boolean =>
+    hasCellMarkers(view.state.doc) ? run(id) : false;
+
 const cellKeymap = Prec.high(
   keymap.of([
-    { key: "Shift-Enter", run: () => run("pool.spawnCell") },
-    { key: "Mod-Shift-Enter", run: () => run("pool.spawnCellStay") },
+    { key: "Shift-Enter", run: inCellFile("pool.spawnCell") },
+    { key: "Mod-Shift-Enter", run: inCellFile("pool.spawnCellStay") },
     { key: "Alt-Enter", run: () => run("pool.spawnSelection") },
   ]),
 );

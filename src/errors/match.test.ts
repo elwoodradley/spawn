@@ -59,9 +59,12 @@ ZeroDivisionError: division by zero
     ]);
   });
 
-  it("ModuleNotFoundError: a dotted module resolves to its top-level package", () => {
+  it("ModuleNotFoundError: a missing part of an installed package offers no install", () => {
+    // Python names 'cv2.aruco' only when it found cv2 itself, so opencv is
+    // installed already; the old Install button here did nothing, for ever.
     const ex = run("ModuleNotFoundError: No module named 'cv2.aruco'");
-    expect(ex.actions?.[0]).toMatchObject({ packageName: "opencv-python" });
+    expect(ex.title).toContain("cv2");
+    expect(ex.actions ?? []).toEqual([]);
     expect(run("ImportError: No module named yaml").actions?.[0]).toMatchObject({
       packageName: "pyyaml",
     });

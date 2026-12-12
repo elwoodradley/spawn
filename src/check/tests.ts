@@ -68,7 +68,11 @@ export function buildTestCommand(input: {
   // tests.py, test_x.py and x_test.py. A bare tests/ folder needs -s.
   const args = ["-m", "unittest", "discover", "-p", "*test*.py"];
   if (input.targets.files.length === 0 && input.targets.hasTestsDir) {
-    args.push("-s", "tests", "-t", ".");
+    // No `-t .`: it makes unittest import the folder as a package, which
+    // fails ("Start directory is not importable") for an ordinary tests/
+    // folder with no __init__.py. Run from the project folder, plain -s
+    // finds the tests and they can still import the code beside them.
+    args.push("-s", "tests");
   }
   return { program: input.python, args, label: `python ${args.join(" ")}`, runner: "unittest" };
 }

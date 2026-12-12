@@ -136,6 +136,9 @@
 }
 .sp-meta__create-text {
   flex-basis: 100%;
+  min-width: 0;
+  /* An explanation, so it wraps; the picker around it does not. */
+  white-space: normal;
   color: var(--sp-color-fg-muted);
 }
 .sp-meta__action {

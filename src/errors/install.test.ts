@@ -52,15 +52,32 @@ describe("installPlan", () => {
   });
 
   it("targets a non-project interpreter explicitly rather than the cwd", () => {
+    // An environment somewhere else, picked by hand: installable, and the
+    // command must name it rather than rely on the folder it runs in.
     const plan = installPlan({
       ...base,
-      interpreter: "/home/me/.local/share/uv/python/cpython-3.12/bin/python3",
-      interpreterSource: "uvManaged",
+      interpreter: "/home/me/envs/ml/bin/python3",
+      interpreterSource: "custom",
     });
     expect(plan.kind).toBe("command");
     if (plan.kind !== "command") return;
     expect(plan.args[0]).toBe("pip");
-    expect(plan.args).toContain("/home/me/.local/share/uv/python/cpython-3.12/bin/python3");
+    expect(plan.args).toContain("/home/me/envs/ml/bin/python3");
+  });
+
+  it("never installs into a Python the whole computer shares", () => {
+    // uv and pip both refuse these as "externally managed"; the button
+    // would only fail. Checked by hand against Homebrew and uv Pythons.
+    for (const [interpreter, interpreterSource] of [
+      ["/home/me/.local/share/uv/python/cpython-3.12/bin/python3", "uvManaged"],
+      ["/opt/homebrew/bin/python3.13", "homebrew"],
+    ] as const) {
+      const plan = installPlan({ ...base, interpreter, interpreterSource });
+      expect(plan.kind).toBe("select-interpreter");
+      if (plan.kind !== "select-interpreter") return;
+      expect(plan.label).toBe("Set up this project first");
+      expect(plan.reason).toContain("shared by the whole computer");
+    }
   });
 
   it("falls back to python -m pip when uv is missing, still never the system Python", () => {
@@ -82,8 +99,8 @@ describe("installPlan", () => {
     });
     expect(plan.kind).toBe("select-interpreter");
     if (plan.kind !== "select-interpreter") return;
-    expect(plan.label).toBe("Create a .venv first");
-    expect(plan.reason).toMatch(/operating system's own Python/);
+    expect(plan.label).toBe("Set up this project first");
+    expect(plan.reason).toMatch(/shared by the whole computer/);
   });
 
   it("refuses when nothing is selected", () => {

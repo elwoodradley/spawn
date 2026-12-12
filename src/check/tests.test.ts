@@ -53,7 +53,7 @@ describe("buildTestCommand", () => {
     const dirOnly = { files: [], hasTestsDir: true };
     expect(
       buildTestCommand({ python, targets: dirOnly, hasPytest: false, custom: null })?.args,
-    ).toEqual(["-m", "unittest", "discover", "-p", "*test*.py", "-s", "tests", "-t", "."]);
+    ).toEqual(["-m", "unittest", "discover", "-p", "*test*.py", "-s", "tests"]);
     expect(
       buildTestCommand({
         python,

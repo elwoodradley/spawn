@@ -105,11 +105,9 @@ const missingModule = define<MissingModule>({
             : `Compare the import line with the names of the files in ${parent}, letter by letter.`,
         ],
       };
-      if (guess.known) {
-        found.actions = [
-          { kind: "install", packageName: guess.packageName, moduleName: guess.module },
-        ];
-      }
+      // No install button: Python only names a dotted module when it found
+      // the parent, so the package is already installed and installing it
+      // again changes nothing.
       return found;
     }
     if (!guess.known) {
