@@ -369,14 +369,45 @@
   content: "✕ ";
 }
 
-/* A narrow results panel keeps its tabs and buttons, and drops the command
-   line and timings (they are still in the first line of the output). */
+/* A narrow results panel (half a screen on a tiling window manager, with
+   Files open beside it) must never lose its buttons: without Move and Hide
+   there is no way to get the panel out of the way. So the buttons do not
+   shrink, and everything else gives way first, in steps: the file name and
+   timings, then the word on Clear, then Clear itself (it is also in the
+   "more" menu) and the face, and last of all the tabs are clipped. */
 .sp-output__header {
   container-type: inline-size;
+  min-width: 0;
 }
-@container (max-width: 460px) {
+.sp-output__header > .sp-output__button,
+.sp-output__header > .sp-character,
+.sp-output__dot {
+  flex: none;
+}
+.sp-output__command {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.sp-output__tabs {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+}
+@container (max-width: 560px) {
   .sp-output__command,
   .sp-output__meta {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .sp-output__clear-word {
+    display: none;
+  }
+}
+@container (max-width: 380px) {
+  .sp-output__clear,
+  .sp-output__header > .sp-character,
+  .sp-output__dot {
     display: none;
   }
 }

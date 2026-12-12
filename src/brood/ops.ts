@@ -28,8 +28,19 @@ export interface TreeEdit {
   initial: string;
 }
 
-const [treeEdit, setTreeEdit] = createSignal<TreeEdit | null>(null);
-export { treeEdit };
+const [treeEdit, setTreeEditRaw] = createSignal<TreeEdit | null>(null);
+/**
+ * What has been typed into the name box so far. It lives here, not in the
+ * input element: the file list is redrawn whenever a file changes on disk,
+ * and a redrawn box must come back with the same text, not the starting one.
+ */
+const [editDraft, setEditDraft] = createSignal("");
+export { treeEdit, editDraft, setEditDraft };
+
+function setTreeEdit(edit: TreeEdit | null): void {
+  setEditDraft(edit?.initial ?? "");
+  setTreeEditRaw(edit);
+}
 
 export function beginNewFile(dir: string): void {
   void expandDirectory(dir).then(() =>
@@ -57,6 +68,14 @@ export function validName(name: string): boolean {
   return trimmed.length > 0 && !/[\\/]/.test(trimmed) && trimmed !== "." && trimmed !== "..";
 }
 
+/**
+ * The box starts as "untitled.py" with only "untitled" selected, so typing
+ * "notes.py" in full leaves "notes.py.py". Nobody means that; keep one.
+ */
+export function undoubleExtension(name: string): string {
+  return name.replace(/(\.[A-Za-z0-9]+)\1$/, "$1");
+}
+
 function croak(err: unknown): void {
   setLastCroak(err instanceof Error ? err.message : String(err));
 }
@@ -66,7 +85,7 @@ export async function commitEdit(name: string): Promise<void> {
   const edit = treeEdit();
   setTreeEdit(null);
   if (!edit || !validName(name)) return;
-  const trimmed = name.trim();
+  const trimmed = edit.kind === "new-file" ? undoubleExtension(name.trim()) : name.trim();
   try {
     switch (edit.kind) {
       case "new-file": {

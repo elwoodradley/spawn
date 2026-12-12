@@ -15,6 +15,8 @@ import {
   commitEdit,
   copyPath,
   deleteEntry,
+  editDraft,
+  setEditDraft,
   treeEdit,
 } from "./ops";
 import { collapseAll, refreshTree, toggleDirectory, treeRows } from "./store";
@@ -75,12 +77,20 @@ function EditRow(props: { depth: number }) {
       <input
         class="sp-tree-input"
         type="text"
-        value={treeEdit()?.initial ?? ""}
+        value={editDraft()}
+        onInput={(e) => setEditDraft(e.currentTarget.value)}
         ref={(el) =>
           queueMicrotask(() => {
             el.focus();
-            const dot = el.value.lastIndexOf(".");
-            el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
+            // Select the name (not the extension) the first time only. A box
+            // redrawn while typing keeps the text and puts the cursor at its
+            // end, so the next key does not replace what is there.
+            if (el.value === (treeEdit()?.initial ?? "")) {
+              const dot = el.value.lastIndexOf(".");
+              el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
+            } else {
+              el.setSelectionRange(el.value.length, el.value.length);
+            }
           })
         }
         onKeyDown={(e) => {
@@ -89,7 +99,15 @@ function EditRow(props: { depth: number }) {
           else return;
           e.preventDefault();
         }}
-        onBlur={cancelEdit}
+        onBlur={(e) => {
+          // Clicking away cancels. A box that lost focus because the list
+          // was redrawn under it is gone from the page: its replacement
+          // takes over, and the edit goes on.
+          const el = e.currentTarget;
+          queueMicrotask(() => {
+            if (el.isConnected && document.activeElement !== el) cancelEdit();
+          });
+        }}
       />
     </div>
   );
@@ -172,15 +190,32 @@ function ToolButton(props: { icon: IconName; title: string; onClick: () => void 
 }
 
 /** Rows with the pending new-entry box inserted after its parent directory. */
-function rowsWithEdit(root: string): Array<TreeRow | { edit: true; depth: number }> {
+type EditRowEntry = { edit: true; depth: number };
+
+/**
+ * One entry object per depth, reused. The list is keyed by object, so a new
+ * object on every refresh would throw the name box away and build another
+ * in the middle of a word.
+ */
+const editEntries = new Map<number, EditRowEntry>();
+function editEntry(depth: number): EditRowEntry {
+  let entry = editEntries.get(depth);
+  if (!entry) {
+    entry = { edit: true, depth };
+    editEntries.set(depth, entry);
+  }
+  return entry;
+}
+
+export function rowsWithEdit(root: string): Array<TreeRow | EditRowEntry> {
   const rows = treeRows();
   const edit = treeEdit();
   if (!edit || edit.kind === "rename") return rows;
-  if (edit.path === root) return [{ edit: true, depth: 0 }, ...rows];
-  const out: Array<TreeRow | { edit: true; depth: number }> = [];
+  if (edit.path === root) return [editEntry(0), ...rows];
+  const out: Array<TreeRow | EditRowEntry> = [];
   for (const row of rows) {
     out.push(row);
-    if (row.node.path === edit.path) out.push({ edit: true, depth: row.depth + 1 });
+    if (row.node.path === edit.path) out.push(editEntry(row.depth + 1));
   }
   return out;
 }

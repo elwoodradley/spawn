@@ -210,10 +210,11 @@ export default function OutputPanel() {
             class="sp-output__button sp-output__clear"
             disabled={output.lines.length === 0}
             title="Clear the output"
+            aria-label="Clear the output"
             onClick={() => void runCommand("output.clear")}
           >
             <Icon name="trash" size={14} />
-            Clear
+            <span class="sp-output__clear-word">Clear</span>
           </button>
         </Show>
         <button
