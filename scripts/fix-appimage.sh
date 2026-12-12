@@ -30,6 +30,11 @@ APPIMAGE_EXTRACT_AND_RUN=1 "$image" --appimage-extract >/dev/null
 removed=$(find squashfs-root -name 'libwayland-*.so*' -print -delete | wc -l)
 echo "removed $removed bundled libwayland files"
 
+# The extracted tree takes its modes from the private temp folder it lands in
+# (0700 folders, 0770 programs). An AppImage is run by whoever downloads it,
+# and appimagetool refuses to pack a tree other users could not read.
+chmod -R a+rX squashfs-root
+
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$tool" --no-appstream squashfs-root "$work/out.AppImage" >/dev/null
 mv "$work/out.AppImage" "$image"
 chmod +x "$image"
