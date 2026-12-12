@@ -1,6 +1,7 @@
 # SPAWN roadmap and implementation plan
 
-_Written 2026-09-26 against the Phase 2 codebase. Direction: a small, fast,
+_Written 2026-09-26 against the Phase 2 codebase. Sections A, B and G have
+landed; C to F have not. Direction: a small, fast,
 student-focused Python IDE. "Write normal Python. SPAWN makes what Python is
 doing visible." No AI features, ever, in this codebase._
 
@@ -31,6 +32,11 @@ doing visible." No AI features, ever, in this codebase._
 - **Docs viewer** (`src/viewer`): `.docx` → sanitized HTML.
 
 ### Architectural issues for language intelligence
+
+_Landed. Kept as the record of why it is built this way. Item 2 is still the
+real limit: only the visible file is open on the server, which is why Rename
+symbol changes the current file only and Go to definition cannot jump into
+another file._
 
 1. **Framing.** LSP over stdio is `Content-Length`-framed JSON-RPC counted in
    bytes. `proc/` decodes to text, so byte counts would be lost. Fix: a small
@@ -64,6 +70,8 @@ output model or the renderers.
 
 ## A. Terminology standardization (Phase 3, first)
 
+_Landed._
+
 User-facing text only; internal identifiers keep their names until a quiet
 migration (command ids such as `brood.open` stay, so saved keybindings and
 settings are untouched).
@@ -90,6 +98,12 @@ Tests: string assertions in `output.test.ts`, `metrics.test.ts` and friends
 updated; a lint-style test that scans UI string literals for the old words.
 
 ## B. Pyright / LSP (Phase 3)
+
+_Landed, with three differences from the plan below. There is no Problems
+list in the output area; problems are underlines in the editor. There is no
+"install pyright" command; SPAWN runs pyright through uv when the user turns
+that on. Rename symbol exists (F2) and renames within the current file. In the
+app this feature is called Code help._
 
 **New modules**
 
@@ -202,11 +216,31 @@ of module globals after a console run).
 
 ## Order of work
 
-1. Terminology (A) — one sweep, then build, tests, GUIDE.
-2. LSP transport + pyright acquisition + diagnostics (B), then completion,
-   hover, signatures, definition, references.
+1. Done: terminology (A), one sweep, then build, tests, GUIDE.
+2. Done: LSP transport + pyright acquisition + diagnostics (B), then
+   completion, hover, signatures, definition, references.
 3. Tests panel (C), Environment panel (D), Scratch (E), Git (F).
 4. Debugger (Phase 4), Data Explorer and PDF (Phase 5), shape tracing and
    model visualization (Phase 6).
 
 Each step ends with `npm run check`, a release build, and a hands-on run.
+
+## Landed since this plan was written
+
+- A layout built around write, run, see: one top bar (☰ menu, Files, tabs,
+  Run/Stop, Check), and results that sit beside or below the code and can be
+  moved or hidden.
+- A start page with New file, Try an example and Open a project, and a list
+  of recent files and projects.
+- Nine beginner examples, copied to `Documents/SPAWN Examples`.
+- An answer box for `input()` beside the question.
+- The SPAWN character: a face that shows idle, running, finished and error.
+- Fitting in on Omarchy: a theme that follows the system theme, and no title
+  bar on tiling window managers.
+- A content security policy and a navigation guard.
+- A setting to turn off the parameter popup, and Escape to hide it.
+- Close project, back to the start page.
+
+Still open from the audit of that work: Save as, Rename symbol across files,
+inline charts for `plt.show()` under Run, a run button for the lines above
+the first `# %%`.

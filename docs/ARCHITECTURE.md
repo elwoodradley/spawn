@@ -24,17 +24,20 @@ Rust does only what a webview cannot: spawn processes, touch the filesystem
 outside the sandbox, and hold OS resources. Business logic (which interpreter
 to use, how to parse a traceback, what a theme means) is TypeScript, because
 that is where most contributors can reach it and where it can be unit-tested
-without a window. The Interactive Console (Phase 2) and the language-server transport (Phase 3) reuse the same process command with different arguments; they add no new
-Rust concepts.
+without a window. The Interactive Console reuses the process command with
+different arguments. The language server has its own small module,
+`src-tauri/src/lsp/`, which frames messages and reuses the process launcher.
 
 ## Module map
 
 ```
 src/                         TypeScript, SolidJS
-  ipc/        the ONLY place that imports @tauri-apps/*; typed wrappers
-  theme/      schema -> tokens -> apply; CodeMirror theme; theme store
+  ipc/        where almost all @tauri-apps/* imports live; typed wrappers
+  theme/      schema -> tokens -> apply; CodeMirror theme; theme store;
+              omarchy.ts (the theme that follows Omarchy's palette)
   app/        state (project root, tabs, active file), command registry,
-              keybindings, clutch.ts (session persistence)
+              keybindings, clutch.ts (session persistence), Welcome (the
+              start page), examples.ts (Try an example)
   editor/     CodeMirror setup, document registry, dirty tracking, save
   brood/      project tree model, file open, watcher
   viewer/     read-only tabs for .docx handouts (mammoth → sanitized HTML)
@@ -45,8 +48,10 @@ src/                         TypeScript, SolidJS
               health.ts (training problems in words), runHistory + runStore
               (runs with code snapshots, persisted per project), compare.ts
               and diff.ts (what changed between two runs)
-  output/     output console, Metrics panel with live charts, rich blocks,
-              HealthStrip, CompareView
+  output/     the results: Output console with the answer box, Metrics tab
+              with live charts, rich blocks, HealthStrip, CompareView
+  lsp/        pyright over LSP: server lifecycle, client, transport,
+              diagnostics levels, merged hover, signature popup dismissal
   check/      Check Before Submitting: fresh run, Python version, file
               paths, tests; pure parts over injected ports
   errors/     hand-written library of common tracebacks -> plain-words card
@@ -55,13 +60,20 @@ src/                         TypeScript, SolidJS
   nudges/     hardware suggestions (device, memory), dismissible
   editor/inlineValues/  assignment values beside code after a console run
   env/        Python interpreter discovery policy and selection
-  ui/         menu bar, context menu, dialogs, tabs, splitter, status bar,
-              palette
+  ui/         top bar (☰ menu, Files, tabs, Run/Stop, Check), character,
+              context menu, dialogs, tabs, splitter, status bar, palette
   styles/     base.css; reads --sp-* tokens only
 themes/       shipped theme files (data, validated by tests)
+examples/     beginner/ (nine numbered programs) and tour/ (data and ML);
+              bundled and copied to Documents/SPAWN Examples on request
 src-tauri/src/
   lib.rs      builder, plugins, handler list, Linux render workaround
   error.rs    one Error type, serialised as a message string
+  desktop.rs  launch paths, hiding the title bar on tiling window managers,
+              reading and watching Omarchy's palette
+  menu.rs     the macOS menu bar
+  nav.rs      cancels navigation away from the app's own pages
+  lsp/        start a language server, Content-Length framing, send, stop
   proc/       start a child, stream output over a Channel, stdin, kill
   pool/       pool.py (the Interactive Console kernel, stdlib only), socket
               host, interrupt; pool_health.py (dataset checks, written next
@@ -95,7 +107,11 @@ theme  ->  ipc (only theme/store.ts, to read user theme files)
 ```
 
 `src/ui` never imports Tauri. `src/ipc` never imports UI. `src/theme` depends
-on its own schema only. The payoff is that Vitest tests for the theme loader,
+on its own schema only. Almost all `@tauri-apps/*` imports are in `src/ipc`;
+the exceptions are `src/app/App.tsx` and `src/app/window.ts` (the window and
+webview handles), `src/app/examples.ts` (the Documents folder),
+`src/spawn/controller.ts` and `src/pool/live.ts` (a direct `invoke`), and
+`src/theme/store.ts`. New code goes through `src/ipc`. The payoff is that Vitest tests for the theme loader,
 output parser, chord parser and tree model run in plain Node with no Tauri
 runtime; only `src/ipc` needs mocking.
 
@@ -151,7 +167,8 @@ missing, because a Finder or desktop launch does not read shell rc files.
 
 ### `lib.rs`
 
-Registers the fs, dialog and store plugins, manages the process registry, and
+Registers the fs, dialog, store, window-state and notification plugins and
+the navigation guard (`nav.rs`), manages the process registry, and
 lists every command. `print_page` opens the platform print dialog (wry
 implements it on WebKitGTK, WKWebView and WebView2); the frontend swaps in a
 print stylesheet first so only the active file's source is on the page.
@@ -247,17 +264,18 @@ runtime.
 
 ## A run, end to end
 
-1. The user presses F5 or the Run button. Both call
+1. The user presses F5 or the Run button in the top bar. Both call
    `runCommand("spawn.run")`.
 2. The command calls `spawnFile(activeFilePath())`.
 3. The controller calls `saveAllDirty()` so the file on disk matches the
    editor, resolves `selectedInterpreter()`, and builds the request:
-   program = interpreter, args = `["-u", path]`, cwd = project root (or the
-   file's folder), env includes `PYTHONUNBUFFERED=1` and
+   program = interpreter, args = `["-u", path]`, cwd = the file's folder (or
+   the project root, per setting), env includes `PYTHONUNBUFFERED=1` and
    `PYTHONIOENCODING=utf-8`.
 4. `spawnProcess` creates a `Channel`, invokes `proc_spawn`, and returns a
-   `ProcHandle`. The panel header shows the exact command line, so the user
-   always knows which interpreter ran.
+   `ProcHandle`. The results header shows the file name, with the exact
+   command line, folder and exit code in its tooltip, so the user can always
+   find out which interpreter ran.
 5. Rust spawns the child and starts the pumps. `ProcEvent`s arrive on the
    channel in order.
 6. The controller feeds each event to the output model, which handles `\r`
@@ -265,15 +283,17 @@ runtime.
    bounded ring of lines, and batches updates per animation frame so a
    thousand lines a second does not lock the UI.
 7. The panel renders lines by stream (stdout, stderr, stdin echo, error).
-   Traceback frames become links that call `openFile(path, line)`.
-8. On `Exit` the header shows the code and elapsed time; the status returns
-   to idle. Stop calls `handle.kill()`.
+   Traceback frames in the user's own files become links that call
+   `openFile(path, line)`; frames inside libraries are plain text.
+8. On `Exit` the output gets a closing line and the header shows the elapsed
+   time; the status returns to idle. Stop calls `handle.kill()`.
 
 ### stdin
 
-The panel has an input row. Enter writes the line plus `\n` through
-`proc_write` and echoes it into the output. Ctrl-D calls `proc_close_stdin`,
-which sends EOF.
+An answer box is drawn at the end of the output, on the same line as an
+`input()` prompt when there is one. Enter writes the line plus `\n` through
+`proc_write` and echoes it into the output. Ctrl-D on an empty answer calls
+`proc_close_stdin`, which sends EOF.
 
 ### Why `-u` and `PYTHONUNBUFFERED`
 
@@ -313,7 +333,10 @@ Tauri v2 gates every plugin call behind capabilities
 (`src-tauri/capabilities/default.json`). SPAWN grants the fs plugin an open
 scope (`**`) because an IDE opens whatever folder the user picks. The boundary
 that matters is different: the webview never loads remote content, so there
-is no untrusted code inside the sandbox to abuse those permissions.
+is no untrusted code inside the sandbox to abuse those permissions. Two
+things enforce that. A content security policy (`tauri.conf.json` ›
+`app.security.csp`) allows only the app's own scripts, and `nav.rs` cancels
+any navigation away from the app's own pages.
 
 ## The Interactive Console (`pool/`)
 
@@ -392,11 +415,10 @@ image grids, dict tables, train-vs-val overlay and run comparison in the
 Metrics panel are in. Still to come on top of the console: module trees,
 scatter, attention, histograms. See `docs/ROADMAP.md` for Phases 3 to 6.
 
-**Phase 3**: pyright over LSP. `@codemirror/lsp-client` (an official
+**Phase 3** (done): pyright over LSP. `@codemirror/lsp-client` (an official
 CodeMirror package) owns document sync, position mapping and request
 correlation behind a small `Transport` interface; our work is a stdio
-transport over `proc` and pyright's lifecycle. Whether it sends incremental or
-full-text changes is still to be confirmed.
+transport and pyright's lifecycle. See `src/lsp/`.
 
 **Phase 4**: debugger over DAP with debugpy.
 

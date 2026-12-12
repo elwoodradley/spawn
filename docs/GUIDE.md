@@ -1,23 +1,23 @@
 # SPAWN: what it is, who it is for, and how to use it
 
-_Status: Phase 2 in progress, 2026-09-26. Everything below is built and
-installed unless marked "not yet"._
+_Status: 0.1, not yet released (December 2026). Everything below is built
+unless marked "not yet"._
 
 ## What SPAWN is
 
-SPAWN is a small, fast Python IDE built for machine-learning and AI work,
-usable by anyone writing Python. It is a native desktop app (Tauri: a thin
-Rust host and a web frontend) that starts in under a second and installs as a
-7 MB binary. The editor is CodeMirror 6. The whole interface is themed from
+SPAWN is a small Python editor for people learning Python, data science and
+machine learning. It is a native desktop app (Tauri: a thin Rust host and a
+web frontend). The installed Mac app is under 6 MB. The editor is CodeMirror 6. The whole interface is themed from
 JSON token files, down to the plot colours.
 
 What makes it different from a general Python editor is what happens when you
 run code:
 
-- **Run.** Press F5 and the file runs as a fresh process with its output
-  streaming into a panel under the editor. Programs that call `input()` work:
-  there is a stdin row. Tracebacks are clickable. You never leave the window
-  for a terminal.
+- **Run.** Press F5 (or the Run button) and the file runs as a fresh process
+  with its output streaming into the results panel beside the code. Programs
+  that call `input()` work: the question appears in the results with a box to
+  type your answer. Traceback lines in your own files are clickable. You never
+  leave the window for a terminal.
 - **The Interactive Console.** A persistent Python kernel. Shift+Enter runs the `# %%` cell
   under the cursor into the same live namespace, so you load a dataset once
   and iterate on the model. Plain `.py` files, no notebook format, nothing to
@@ -27,7 +27,7 @@ run code:
   polars DataFrames as real scrollable tables, numpy and torch arrays as cards
   with stats and a heatmap, a square integer matrix as a labelled confusion
   matrix, an image batch as a thumbnail grid, a dict of metrics as a table.
-- **The Metrics panel.** While a training script prints `loss: 0.23`, `epoch 3/10`
+- **The Metrics tab.** While a training script prints `loss: 0.23`, `epoch 3/10`
   or a tqdm bar, SPAWN draws live curves, pairs `loss` with `val_loss` on one
   chart with the gap shaded, tracks rate and ETA, and keeps the last runs to
   overlay for comparison.
@@ -46,46 +46,136 @@ run code:
   introductory courses work too.
 - **Practitioners iterating on models.** Load data once into the Interactive
   Console, run cells as you change the model, watch train and val diverge in
-  the Metrics panel,
+  the Metrics tab,
   and compare the last few runs on one chart.
 - **People who care how their tools look.** Themes are data files; every
   colour, font, spacing and radius is a token, and the editor, chrome, output
-  and plots change together. Three ship: Pond (calm dark), Bog (aggressive
-  dark), Lily (quiet light).
+  and plots change together. 22 ship, plus an Omarchy theme that follows the
+  system theme on Omarchy.
 
-It is not trying to be VS Code. Language intelligence (pyright) and a debugger
-are the next phases; the ML run-and-inspect loop is where it aims to be the
-best tool available.
+It is not trying to be VS Code. A debugger is the next phase; the
+run-and-inspect loop is where it aims to be the best tool available.
 
-## Install and first launch
+## Install
 
-Download SPAWN for macOS, Windows or Linux from the
-[latest release](https://github.com/elwoodradley/spawn/releases/latest). The
-[README](../README.md#install) has the steps for each system, including how
-to open an app that is not yet signed. You need Python 3.9 or newer; uv is
-recommended.
+There is no download yet. The only way to install SPAWN today is to build it
+from source. You need Rust (installed with [rustup](https://rustup.rs)) and
+[Node](https://nodejs.org) 22 or newer to build it, and Python 3.9 or newer
+to run your programs. SPAWN does not include Python. [uv](https://docs.astral.sh/uv/)
+is recommended: with it SPAWN can create a project environment for you.
 
-To build from source on Linux instead, from a clone of the repo:
+### Omarchy and Arch Linux
+
+Install the build packages and pick the stable Rust toolchain:
 
 ```
+sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool rustup
+rustup default stable
+```
+
+Then get the code and build it:
+
+```
+git clone https://github.com/elwoodradley/spawn
+cd spawn
 npm install && npm run install:linux
 ```
 
-That builds a release binary and puts SPAWN in your app launcher with its
-icon. Remove it with `bash scripts/install-linux.sh --uninstall`.
+That builds SPAWN and puts it in your app launcher with its icon. No root is
+needed. Remove it with `bash scripts/install-linux.sh --uninstall`.
 
-First launch shows a welcome screen. Open a project (a folder) or a single file,
-drop a folder onto the window, or pick something from the recent lists.
-Everything you had open comes back next time.
+On Omarchy SPAWN starts in a theme named Omarchy that follows the system
+theme, and on tiling window managers (Hyprland, Sway, niri, river) it hides
+its title bar. `SPAWN_TITLEBAR=1 spawn` keeps the title bar.
+
+### macOS
+
+Install the Xcode command line tools (`xcode-select --install`), rustup and
+Node. Then:
+
+```
+git clone https://github.com/elwoodradley/spawn
+cd spawn
+npm install
+npm run tauri build
+```
+
+The app is at `src-tauri/target/release/bundle/macos/SPAWN.app`. Drag it to
+Applications.
+
+Other Linux systems and Windows are covered in the
+[README](../README.md#install).
+
+## First launch
+
+### The start page
+
+The start page has three choices:
+
+- **New file** asks where to save the file and what to call it, then opens it
+  empty. The folder you save it in becomes the project.
+- **Try an example** copies nine short programs (`01_hello.py` to
+  `09_fix_the_mistake.py`) to `Documents/SPAWN Examples` and opens the first.
+  They are your copies: change them, break them, run them. Choosing Try an
+  example again never overwrites a file you changed.
+- **Open a project** opens a folder of your own code.
+
+Under them, **Continue** lists the files and projects you had open recently.
+You can also drop a file or a folder onto the window. Everything you had open
+comes back next time.
+
+### Finding your way around
+
+- **The top bar.** The ☰ button at the top left holds every menu (File, Edit,
+  Run, Console, View, Help) and "Search all commands" (Ctrl+Shift+P).
+  **Files** shows or hides the list of files in the project. The open files
+  are tabs. **Run** starts the program and turns into **Stop** while it runs.
+  **Check** checks the file before you hand it in.
+- **The results.** What your program prints appears in the results, beside the
+  code in a wide window and below it in a narrow one. The buttons at the right
+  of the results header move the results beside or below the code, or hide
+  them. Ctrl+J shows them again. The results have three tabs: Output, Metrics
+  and Check.
+- **The face.** The small face in the results header shows what your program
+  is doing: idle, running, finished, or ended with an error. Settings ›
+  Appearance › "Show the SPAWN character" replaces it with a plain dot.
+- **The status bar** along the bottom shows whether a program is running,
+  which Python is in use, and whether code help is on.
+
+### Things worth knowing on day one
+
+- **Saving.** A dot (●) beside a file's name means it has changes that are not
+  saved yet. Ctrl+S saves. Pressing Run saves every open file first. Autosave
+  is off until you turn it on in Settings › Editor. There is no "Save as" yet.
+- **Stopping a program.** A program that never ends (a loop that never
+  finishes, for example) is stopped with the Stop button or Shift+F5.
+- **Answering a question.** When the program calls `input()`, a box appears
+  beside the question. Type the answer and press Enter.
+- **Indentation.** Python groups lines by how far they are indented. Tab
+  indents by four spaces and Shift+Tab takes them away. Code pasted from a web
+  page or a chat can contain tab characters, which look the same as spaces
+  but are not; if Python reports mixed tabs and spaces, delete the
+  indentation on those lines and press Tab again.
+- **Deleting.** Delete in Files removes the file for good. It does not go to
+  the Trash. SPAWN asks first.
+- **Which files open.** Text files open in the editor: `.py`, `.txt`, `.csv`,
+  `.json`, `.md` and so on, as long as they are UTF-8 text and under 50 MB. A
+  Word `.docx` opens as a read-only tab. Excel files, PDFs and other files
+  that are not text do not open, and a message says why. Your program can
+  still read them.
+- **Leaving the editor with the keyboard.** Tab indents inside the code, so to
+  move to the next button press Escape, then Tab.
 
 ## The workflow
 
 ### 1. Open a project
 
-File › Open Project (Ctrl+Shift+O), or drag the folder onto the window. The
-sidebar's **Project** tab shows the tree. Right-click a file or folder for new
-file, new folder, rename, delete, copy path, or "Run File". Ctrl+P
-opens any file by fuzzy name; Ctrl+Shift+F searches inside files.
+☰ › File › Open project… (Ctrl+Shift+O), or drag the folder onto the window.
+Press **Files** in the top bar (Ctrl+B) to show the list of files. Right-click
+a file or folder for new file, new folder, rename, delete, copy path, or "Run
+File". Delete is permanent: the file does not go to the Trash, and the prompt
+says so. Ctrl+P opens any file by fuzzy name; Ctrl+Shift+F searches inside
+files. ☰ › File › Close project goes back to the start page.
 
 SPAWN keeps a file's line endings (Windows CRLF stays CRLF) and its byte-order
 mark. A file changed by another program reloads when you come back to SPAWN;
@@ -116,23 +206,55 @@ numpy and torch versions and the torch device once the interpreter is probed.
 
 ### 3. Run a file (fresh process)
 
-F5 or the Run button runs the active `.py` file unbuffered with the project as
-working directory. Output streams into the **Output** tab: stdout in the
-normal colour, stderr in amber, tracebacks in the error colour with clickable
-`File "…", line N` frames that jump to the line. Carriage-return progress bars
-redraw in place. When the program calls `input()`, type in the stdin row at the
-bottom (Ctrl+I focuses it), press Enter to send, Ctrl+D for end-of-file.
-Shift+F5 stops it. Dirty files are saved first (a setting).
+F5 or the Run button in the top bar runs the active `.py` file from the file's
+own folder. Every open file is saved first (a setting). Output streams into
+the **Output** tab of the results: what the program prints in the normal
+colour, its error stream in amber, tracebacks in the error colour. Traceback
+lines that point into your own files are links that jump to the line; lines
+inside libraries are not links. Carriage-return progress bars redraw in place.
+Shift+F5 or the Stop button stops the program.
 
-Right-click the output for find, copy all, save to a file, word wrap and
-timestamps. The header shows the exact command and working directory on
-hover, elapsed time and exit code.
+The first line of a run reads "Running" and the file's name. Hover the file
+name in the results header for the exact command, the folder it ran in and
+the exit code. The header also shows the elapsed time. When the program ends,
+a last line says whether it finished, was stopped, or ended with an error. A
+program that prints nothing gets a line saying so and suggesting `print(...)`.
+
+**Answering `input()`.** When the program waits for an answer, a box appears
+beside the question and takes the keyboard, so you can type the answer
+straight after pressing Run. Press Enter to send it. Ctrl+I jumps to the box
+from anywhere. When the run ends the keyboard goes back to the code. Ctrl+D
+on an empty answer line means "no more input" (end-of-file); it works only
+for a program started with Run.
+
+**Long and endless output.** Output is paced, so a program that prints for
+ever does not freeze SPAWN: it is slowed down, and you press Stop. Only the
+last 10,000 lines are kept, and the results say so. A line with no line break
+continues on a new row after 20,000 characters.
+
+**Output from earlier runs stays.** Each run adds to the output. The Clear
+button (the bin icon in the results header) empties it, and Settings › Run ›
+"Clear the output on each run" does that for you.
+
+**Which tab shows.** Pressing Run shows the Output tab if Check was showing.
+SPAWN switches to Metrics by itself only when the run looks like training (a
+name such as loss or accuracy, a tqdm bar, or epoch progress), and comes back
+to Output when the program asks a question or fails.
+
+**Charts under Run.** A script that calls `plt.show()` and is started with
+Run opens the chart in a separate Python window, and the run waits until you
+close that window. Charts inside the results are an Interactive Console
+feature for now (section 4).
+
+The ⋯ button in the results header, or a right-click on the output, has find,
+copy all, save to a file, wrap long lines, a time beside each line, and
+clear. Copy and save confirm with a small notice.
 
 **Working directory.** A run starts in the file's own folder, the same as
 typing `python tester.py` in that folder, so `open("puzzles/easy_1.txt")`
-finds a file next to the script. The Output header shows it next to the
-command, e.g. `python -u tester.py · in puzzles/`, with the full path on
-hover. Settings › Run switches the default to the project root, and a
+finds a file next to the script. The folder is in the tooltip of the file
+name in the results header. Settings › Run › "Folder the program runs in"
+switches the default to the project folder, and a
 per-project override is saved to `<project>/.spawn/project.json`. F5 and the
 Interactive Console (cells, selections, files) always use the same rule, and
 the console also puts the file's folder first on the import path, so
@@ -140,24 +262,23 @@ the console also puts the file's folder first on the import path, so
 
 ### 3b. Check before submitting
 
-Before you hand a program in, press **F6** (or Run › Check Before
-Submitting, or the **Check** button in the output header). SPAWN checks the
+Before you hand a program in, press **F6** (or ☰ › Run › Check Before
+Submitting, or the **Check** button in the top bar). SPAWN checks the
 current file the way a grader will see it and shows a checklist in the
 **Check** tab: green passed, red failed, yellow worth a look, grey skipped.
 
 - **Runs from a fresh start.** The whole file runs in a new Python process
   with nothing left over from the Interactive Console, so a variable that
   only existed there shows up as a `NameError` here. A traceback becomes a
-  plain-words line with a "Go to line" button; the program's output is under
-  "Output". The program gets no keyboard: if it calls `input()` the check
+  plain-words line with a button that goes to the line; the program's output
+  is shown with it. The program gets no keyboard: if it calls `input()` the check
   says so and asks you to run it yourself with F5. A program still running
   after two minutes is stopped and reported (Settings › Run changes the
   limit).
 - **Python version.** Compared with `requires-python` in `pyproject.toml`,
   a `.python-version` file, or `pythonVersion` in `.spawn/project.json`.
-  "Course expects Python >=3.11 but you are running 3.9.6" comes with a
-  Select Python Interpreter button. Skipped when the project states no
-  expectation.
+  A mismatch names both versions and comes with a button that opens Select
+  Python Interpreter. Skipped when the project states no expectation.
 - **File paths.** Every file the program opens by name (`open`, `Path`,
   `pd.read_csv`, `np.load`, `torch.load`, `Image.open`, …) is looked up from
   the folder the program runs in. A file that exists from the project root
@@ -167,12 +288,12 @@ current file the way a grader will see it and shows a checklist in the
   fine.
 - **Tests.** If the project has `tests.py`, `test_*.py`, `*_test.py` or a
   `tests/` folder, they run with pytest when it is installed in the
-  interpreter, otherwise with `unittest`. "12 tests passed" or "2 of 12
-  tests failed", with the full output underneath. A `testCommand` in
+  interpreter, otherwise with `unittest`. The check says how many passed and
+  how many failed, with the full output underneath. A `testCommand` in
   `.spawn/project.json` replaces both.
 
 Cancel stops whatever is running. The check never touches the Output tab or
-the Metrics panel.
+the Metrics tab.
 
 **When something goes wrong.** Under a traceback, SPAWN adds a short card for
 the errors people meet most: what happened in plain words, the numbers from
@@ -180,13 +301,13 @@ the message side by side (both shapes, both devices, the path and the folder
 the program ran in), the line in your own code, and what to do. Where SPAWN
 can help, the card has a button that says exactly what it will run:
 
-- `ModuleNotFoundError: No module named 'sklearn'` → **Install scikit-learn ·
-  runs uv add scikit-learn**. The command is echoed in the Output panel and
-  its output streams there; when it finishes the card says "Installed
-  scikit-learn. Run again." SPAWN uses `uv add` for the project's own `.venv`
+- `ModuleNotFoundError: No module named 'sklearn'` → a button that installs
+  scikit-learn and names the command it runs. The command is echoed in the
+  Output tab and its output streams there; when it finishes the card says so
+  and asks you to run again. SPAWN uses `uv add` for the project's own `.venv`
   with a `pyproject.toml`, `uv pip install --python …` for any other
   environment, and never installs into the operating system's Python: with
-  the system interpreter selected the button reads **Create a .venv first**
+  the system interpreter selected the button offers to create a `.venv` first
   and opens Select Python Interpreter. The button appears only for packages
   SPAWN knows (numpy, pandas, scikit-learn, torch and about 70 more). For any
   other name the card shows the command as text and asks you to check the
@@ -194,12 +315,12 @@ can help, the card has a button that says exactly what it will run:
   package. If the name is one of your own files elsewhere in the project, the
   card explains Python's import path instead.
 - `FileNotFoundError` → the card shows the path and the folder the run
-  started in, checks the disk, and if the file is in the project root (or
-  next to the script) offers **Run from project root** / **Run from the
-  file's folder**, which saves that choice for this project and runs again.
+  started in, checks the disk, and if the file is in the project folder (or
+  next to the script) offers to run from there instead, which saves that
+  choice for this project and runs again.
 
 The card knows the Interactive Console too: `NameError` on a name the console
-holds says so ("df exists in the Interactive Console but not in this file"),
+holds says that the name exists there but not in this file,
 and a pandas `KeyError` names the DataFrame to print `.columns` on. Covered:
 missing modules and files, undefined names, missing keys and columns, index
 out of range, `None` where a value was expected, division by zero, runaway
@@ -208,8 +329,11 @@ attribute names, text that is not a number, text mixed with numbers, wrong
 argument counts, and for numpy / torch / scikit-learn: shape mismatches,
 tensors on different devices, dtype mismatches, tensor-to-numpy conversion,
 and running out of GPU or system memory. Close a card with its ×; Settings ›
-Run › **Explain errors under the traceback** turns them all off. Everything
+Run › **Explain errors in plain words** turns them all off. Everything
 is a hand-written rule: nothing is sent anywhere.
+
+Other error notices (the small messages at the edge of the window, for
+example when a file cannot be saved) stay until you click them.
 
 ### 4. Run in the Interactive Console (persistent kernel)
 
@@ -220,9 +344,16 @@ Put `# %%` lines in your file to make cells. Then:
 - **Alt+Enter** runs the selection, or the current line.
 - **Ctrl+Shift+F5** runs the whole file in the Interactive Console.
 
+Each `# %%` line also has a small run button at its end. Lines above the
+first `# %%` (usually the imports) are a cell too, with their own run button
+on the first line; run them first. A
+file with no `# %%` lines is one cell, so Shift+Enter runs the whole file in
+the console. A syntax error in a cell is reported on its real line in the
+file.
+
 The first run starts the console under the selected interpreter (the status
-bar shows cold / starting / idle / busy / error). State persists across runs
-until you restart it from the Console menu. Ctrl+Shift+. interrupts a
+bar shows Console off / starting / ready / busy / error). State persists
+across runs until you restart it from ☰ › Console. Ctrl+Shift+. interrupts a
 running cell. A bare expression at the end of a cell echoes its value, and
 the value renders by its type:
 
@@ -237,7 +368,7 @@ the value renders by its type:
 | anything with `_repr_html_` / `_repr_png_` / `_repr_svg_`                                        | that, sandboxed                                                                                                   |
 | everything else                                                                                  | its repr                                                                                                          |
 
-The sidebar's **Variables** tab lists every variable with its shape or value,
+Beside **Files**, the **Variables** tab lists every variable with its shape or value,
 most recently changed first; click one to inspect it. Hovering a name in the
 editor while the console is idle shows a compact card with the same
 information.
@@ -254,8 +385,9 @@ everywhere it appears; assignments inside `def` and `class` bodies are not
 globals and get nothing. Editing a line hides its value until you run it
 again, switching tabs keeps them, and restarting the console clears them all.
 Only the Interactive Console feeds this: a fresh-process run with F5 shows
-nothing beside the code. Turn it off with View › Inline values, "Toggle
-Inline Values" in the command palette, or Settings › Editor.
+nothing beside the code. Turn it off with ☰ › View › Inline values, "Toggle
+Inline Values" in Search all commands, or Settings › Editor › "Show values
+beside the code".
 
 **Dataset checks.** When a cell creates or changes a pandas or polars
 DataFrame, or a 2-D numpy array with at least 20 rows, a **Dataset check**
@@ -285,16 +417,19 @@ Settings › Run › Interactive Console turns the checks off. The checks are
 fixed rules, not a model, and they run inside your own interpreter.
 
 **Suggestions about your hardware.** Sometimes a one-line note appears under
-the Output header after a run: your tensors are on the CPU while CUDA or MPS
+the results header after a run: your tensors are on the CPU while CUDA or MPS
 is available; one variable is a large share of this machine's memory; your
 variables together are; or the console is holding most of what is still free
 and a restart would give it back. Only one shows at a time. **Later** hides
 it until you next start SPAWN; **Dismiss** means never show that one again.
 
-### 5. Read the Metrics panel
+### 5. Read the Metrics tab
 
 Print metrics as `name: value` or `name=value` (any name), count epochs as
-`epoch 3/10`, or use tqdm, and the **Metrics** tab lights up while the run is going:
+`epoch 3/10`, or use tqdm, and the **Metrics** tab fills in while the run is
+going. SPAWN switches to it by itself only when the run looks like training (a
+name such as loss or accuracy, a tqdm bar, or epoch progress); a setting
+turns that off.
 
 - one chart per metric; `loss` and `val_loss` (or `train_*` / `val_*`) share a
   chart with the divergence gap shaded and the signed gap in the legend;
@@ -309,8 +444,8 @@ Print metrics as `name: value` or `name=value` (any name), count epochs as
   and 1; accuracy printed as a percentage (`acc: 87.5`) keeps its own axis;
 - values printed fewer than three times (`hidden=64`, `accuracy 0.923`) are
   listed above the charts, not charted;
-- the last five runs are kept and overlaid as dashed lines you can toggle per
-  run; the strip above the charts lists them.
+- the last five runs are kept (a setting, up to 20) and overlaid as dashed
+  lines you can toggle per run; the strip above the charts lists them.
 
 Add your own regexes under Settings › Run patterns (one capture group for the
 number).
@@ -349,31 +484,46 @@ unfold). "No code changed between these runs" and "Same result" say so when
 nothing moved. Runs from different files can be compared too; a note says
 which files. A small dot on a run in the strip means its code differs from
 the run before it. Press **Close** to get the charts back. Settings › Run ›
-kept runs sets how many runs each project keeps (5 by default, up to 10).
+kept runs sets how many runs each project keeps (5 by default, up to 20).
 
 ### 6. Read the handout
 
-Click a `.docx` in the tree and it opens as a read-only tab in SPAWN's type
+Click a `.docx` in Files and it opens as a read-only tab in SPAWN's type
 and colours: headings, lists, tables, images, emphasis and code-styled
 paragraphs. Ctrl+F finds in the document. Text is selectable, so pseudocode
 copies straight into your file. Equations from Word's equation editor come
 through as plain text; anything the converter skipped is listed in a note at
-the top.
+the top. Undo and Redo are switched off while a handout tab is showing, since
+there is nothing in it to undo. Links in a handout do not open.
 
-### 7. Language intelligence
+### 7. Code help
 
-Completion, problem underlines, hover documentation, signature help,
-go-to-definition (F12), find references (Shift+F12) and rename (F2) come
-from pyright, the standard Python language server, running against the
-interpreter you selected, so imports resolve exactly as they will when the
-code runs. The status bar shows `pyright: ready`.
+Suggestions as you type, problem underlines, hover documentation, the popup
+that lists a function's parameters, go-to-definition (F12), find references
+(Shift+F12) and rename (F2) come from pyright, the standard Python language
+server, running against the interpreter you selected, so imports resolve
+exactly as they will when the code runs. The status bar shows **Code help:**
+on, off, starting, not set up, or stopped.
+
+**Accepting a suggestion.** Tab always accepts the highlighted suggestion.
+Enter accepts it only when it completes the word you are typing; when the
+word is already whole (you typed `break`), Enter starts a new line.
+
+**The parameter popup.** After you type a function's opening bracket, a popup
+lists its parameters. Escape hides it until the next bracket and
+Ctrl+Shift+Space shows it again. Settings › Editor › Code help turns it off
+for good.
+
+**Rename** changes the name within the current file only. Other files that
+use the name are not changed.
 
 Pyright is a Node program that students rarely have installed, so SPAWN
 finds it in this order: a path you set in Settings, `pyright-langserver` on
-PATH, or, if you turn on "Run pyright through uv" in Settings › Editor, uv
+PATH, or, if you turn on "Download the code-help program automatically
+(pyright, through uv)" in Settings › Editor, uv
 fetches pyright and its own Node.js into uv's cache (about 250 MB, once).
-Nothing is added to your project. Without any of those the editor simply has
-no server and everything else works.
+Nothing is added to your project. Without any of those the status bar reads
+"Code help: not set up" and everything else works.
 
 **Problems shown** is a setting with three levels, defaulting to Essential:
 things that stop the code running or are clear mistakes (undefined names, bad
@@ -385,23 +535,29 @@ name, its live value beneath.
 
 ### 8. Make it yours
 
-Ctrl+, opens Settings: theme, UI and editor fonts and sizes, line height, zoom,
-tab size, word wrap, autosave (off / after a delay / on focus change), trim
-trailing whitespace, save before run, clear output on run, auto-show the
+Ctrl+, opens Settings: theme, the SPAWN character, the font and text size for
+menus and buttons and for code, line spacing, zoom, indent size, word wrap,
+highlighting the line the cursor is on, values beside the code, code help
+(on or off, which problems are shown, the parameter popup, downloading
+pyright through uv), autosave (off / after a delay / on focus change),
+removing spaces at the ends of lines and ending the file with an empty line
+when saving, save before run, clear the output on each run, switching to the
 Metrics tab, desktop notification when a run finishes while you are
-elsewhere, run patterns, kept-run count, inline values after a console
-run, dataset checks, error cards, training-problem notes and the
+elsewhere, explaining errors in plain words, the folder the program runs in,
+run patterns, kept-run count, dataset checks, training-problem notes and the
 check-before-submitting time limit. Zoom with Ctrl+= and Ctrl+-.
 
 There are 22 themes: well-known palettes (Tokyo Night, Catppuccin, Dracula,
 Nord, Gruvbox, Solarized, One Dark, Rosé Pine, Everforest, Kanagawa, GitHub
 Light), SPAWN's own (Pond, Bog, Lily, and the minimal Ink and Paper) and two
-high-contrast themes. **Choose Theme…** (View › Theme, the command palette,
+high-contrast themes. On Omarchy there is one more, named Omarchy: it follows
+the system theme and is the default there until you pick another. **Choose
+Theme…** (☰ › View › Theme, Search all commands,
 or a click on the theme name in the status bar) lists them with colour
 swatches: the arrow keys preview each one on the whole app, Enter keeps it,
 Escape goes back.
 
-Themes are JSON files. View › Theme lists them all; "Where are my
+Themes are JSON files. ☰ › View › Theme lists them all; "Where are my
 themes?" shows the folder where your own go
 (`~/.config/dev.stonetoad.spawn/themes/` on Linux). See `docs/THEMES.md` for
 every token, including the CSS or SVG filter layer over the editor.
@@ -409,35 +565,39 @@ every token, including the CSS or SVG filter layer over the editor.
 ## Every keyboard shortcut
 
 `Ctrl` is `⌘` on macOS, except tab cycling, which stays Ctrl+Tab because
-⌘+Tab switches apps. All of these are also in the menus and the command
-palette (Ctrl+Shift+P), and F1 lists them inside the app.
+⌘+Tab switches apps, and Ctrl+Space, which stays Ctrl. All of these are also
+in the ☰ menu and in Search all commands (Ctrl+Shift+P), and F1 lists them
+inside the app.
 
 ### Files and projects
 
-| Key          | Does                                                 |
-| ------------ | ---------------------------------------------------- |
-| Ctrl+N       | New file (inline in the tree when a project is open) |
-| Ctrl+O       | Open a file                                          |
-| Ctrl+Shift+O | Open a project                                       |
-| Ctrl+S       | Save                                                 |
-| Ctrl+Alt+S   | Save all                                             |
-| Ctrl+W       | Close tab                                            |
-| Ctrl+P       | Go to file (fuzzy, over the project)                 |
-| Ctrl+Shift+F | Find in files                                        |
-| Ctrl+Q       | Quit (asks if anything is unsaved)                   |
-| F2 / Delete  | In the tree: rename / delete the selected entry      |
+| Key          | Does                                                              |
+| ------------ | ----------------------------------------------------------------- |
+| Ctrl+N       | New file (named in Files when a project is open)                  |
+| Ctrl+O       | Open a file                                                       |
+| Ctrl+Shift+O | Open a project                                                    |
+| Ctrl+S       | Save                                                              |
+| Ctrl+Alt+S   | Save all                                                          |
+| Ctrl+W       | Close tab (asks if the file is unsaved)                           |
+| Ctrl+P       | Go to file (fuzzy, over the project)                              |
+| Ctrl+Shift+F | Find in files                                                     |
+| Ctrl+Q       | Quit (asks if anything is unsaved or a program is still running)  |
+| F2 / Delete  | In Files: rename / delete the selected entry (delete is for good) |
 
-Print is in the File menu (no key).
+Print is in ☰ › File (no key). The Close and Quit prompts have named buttons:
+"Close without saving" or "Keep open", and "Quit without saving" or "Go
+back". There is no "Save as" yet.
 
 ### Running
 
-| Key              | Does                                               |
-| ---------------- | -------------------------------------------------- |
-| F5 or Ctrl+Enter | Run the current file                               |
-| F6               | Check the current file before submitting           |
-| Shift+F5         | Stop the run                                       |
-| Ctrl+I           | Focus the stdin row                                |
-| Enter / Ctrl+D   | In the stdin row: send the line / send end-of-file |
+| Key              | Does                                                              |
+| ---------------- | ----------------------------------------------------------------- |
+| F5 or Ctrl+Enter | Run the current file                                              |
+| F6               | Check the current file before submitting                          |
+| Shift+F5         | Stop the program                                                  |
+| Ctrl+I           | Jump to the answer box                                            |
+| Enter            | In the answer box: send the answer                                |
+| Ctrl+D           | In an empty answer box: no more input (programs started with Run) |
 
 ### The Interactive Console
 
@@ -448,32 +608,39 @@ Print is in the File menu (no key).
 | Alt+Enter        | Run the selection, or the current line                                             |
 | Ctrl+Shift+F5    | Run the whole file in the Interactive Console                                      |
 | Ctrl+Shift+.     | Interrupt the Interactive Console                                                  |
-| Ctrl+Shift+V     | Toggle the Variables pane                                                          |
+| Ctrl+Shift+V     | Show or hide Variables                                                             |
 
-Restart Interactive Console and Run All Cells Above are in the Console menu.
+Restart Interactive Console and Run All Cells Above are in ☰ › Console.
 
 ### Editor
 
-| Key                   | Does                                               |
-| --------------------- | -------------------------------------------------- |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo                                        |
-| Ctrl+A                | Select all                                         |
-| Ctrl+F                | Find (in the editor, or in an open handout)        |
-| Ctrl+H                | Find and replace                                   |
-| Alt+G                 | Go to line                                         |
-| Alt+Z                 | Toggle word wrap                                   |
-| Tab / Shift+Tab       | Indent / dedent (4 spaces)                         |
-| Ctrl+/                | Toggle line comment                                |
-| Alt+↑ / Alt+↓         | Move line up / down                                |
-| Shift+Alt+↑ / ↓       | Copy line up / down                                |
-| Ctrl+D                | Select next occurrence                             |
-| Ctrl+Shift+K          | Delete line                                        |
-| Ctrl+] / Ctrl+[       | Indent / dedent selection                          |
-| Ctrl+Space            | Completion (also appears as you type)              |
-| F12                   | Go to definition                                   |
-| Shift+F12             | Find references                                    |
-| F2                    | Rename symbol                                      |
-| Escape                | Close the search panel, palette, menus and dialogs |
+| Key                   | Does                                                              |
+| --------------------- | ----------------------------------------------------------------- |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo                                                       |
+| Ctrl+A                | Select all                                                        |
+| Ctrl+F                | Find (in the editor, or in an open handout)                       |
+| Ctrl+H                | Find and replace                                                  |
+| Alt+G                 | Go to line                                                        |
+| Alt+Z                 | Toggle word wrap                                                  |
+| Tab / Shift+Tab       | Indent / dedent (4 spaces)                                        |
+| Ctrl+/                | Toggle line comment                                               |
+| Alt+↑ / Alt+↓         | Move line up / down                                               |
+| Shift+Alt+↑ / ↓       | Copy line up / down                                               |
+| Ctrl+D                | Select next occurrence                                            |
+| Ctrl+Shift+K          | Delete line                                                       |
+| Ctrl+] / Ctrl+[       | Indent / dedent selection                                         |
+| Ctrl+Shift+[ / ]      | Fold / unfold the block (⌘⌥[ / ⌘⌥] on macOS)                      |
+| Ctrl+Space            | Suggestions (they also appear as you type)                        |
+| Tab                   | Accept the highlighted suggestion                                 |
+| Enter                 | Accept the suggestion if it completes the word; else a new line   |
+| Ctrl+Shift+Space      | Show the parameter popup again                                    |
+| F12                   | Go to definition                                                  |
+| Shift+F12             | Find references                                                   |
+| F2                    | Rename symbol (within the current file)                           |
+| Escape                | Close suggestions, the parameter popup, search, menus and dialogs |
+| Escape, then Tab      | Move the keyboard out of the editor to the next control           |
+
+Saving does not move the cursor.
 
 ### Tabs and panels
 
@@ -482,13 +649,13 @@ Restart Interactive Console and Run All Cells Above are in the Console menu.
 | Ctrl+Tab / Ctrl+Shift+Tab | Cycle tabs by most recent use       |
 | Ctrl+PageDown / PageUp    | Next / previous tab                 |
 | Ctrl+1 … Ctrl+9           | Jump to tab N                       |
-| Ctrl+B                    | Toggle the sidebar                  |
-| Ctrl+J                    | Toggle the output panel             |
-| Ctrl+Alt+J / K            | Output panel taller / shorter       |
-| Ctrl+Shift+J              | Maximize / restore the output panel |
+| Ctrl+B                    | Show or hide Files                  |
+| Ctrl+J                    | Show or hide the results            |
+| Ctrl+Alt+J / K            | Results bigger / smaller            |
+| Ctrl+Shift+J              | Results as big as possible, or back |
 
-Drag the divider between editor and output, or beside the sidebar, to resize;
-double-click it to reset. The sidebar also has a collapse chevron in its header
+Drag the divider between the code and the results, or beside Files, to resize;
+double-click it to reset. Files also has a collapse chevron in its header
 and, when hidden, a thin rail you can click to bring it back; its width is
 remembered. Drag tabs to reorder; middle-click closes.
 
@@ -497,39 +664,61 @@ undo history for code, and scroll position for a handout.
 
 ### App
 
-| Key             | Does                                    |
-| --------------- | --------------------------------------- |
-| Ctrl+Shift+P    | Command palette (recent commands first) |
-| Ctrl+,          | Settings                                |
-| Ctrl+= / Ctrl+- | Zoom in / out                           |
-| Ctrl+0          | Reset zoom                              |
-| F1              | Keyboard shortcuts                      |
+| Key             | Does                                        |
+| --------------- | ------------------------------------------- |
+| Ctrl+Shift+P    | Search all commands (recent commands first) |
+| Ctrl+,          | Settings                                    |
+| Ctrl+= / Ctrl+- | Zoom in / out                               |
+| Ctrl+0          | Reset zoom                                  |
+| F1              | Keyboard shortcuts                          |
 
 ## Mouse and menus worth knowing
 
-- **Right-click** a tree entry, a tab, or the output panel for its actions.
-- **Status bar:** click the interpreter to select a Python interpreter; the
-  torch item to re-probe; the console item to show variables (or restart after
-  an error); the project name to open another; Ln/Col to go to a line; the
-  theme name to choose a theme; the run status to toggle the output panel.
-- **Output header:** Output / Metrics / Check tabs, the command with the
-  working directory on hover, Run / Stop, Check, Clear, find, and a menu for copy, save,
-  wrap and timestamps.
+- **Right-click** an entry in Files, a tab, or the output for its actions.
+- **Status bar:** the run state reads ready to run, running with the time so
+  far, finished, ended with an error, or stopped; click it to show or hide the
+  results. Click the interpreter to select a Python interpreter; the torch
+  item to check again; the console item to show variables (or restart after an
+  error); **Code help** to restart it or set it up; the project name to open
+  another; Ln/Col to go to a line; the theme name to choose a theme. **Memory**
+  shows how much of the machine's memory is in use.
+- **Results header:** the Output / Metrics / Check tabs; the face (or a dot)
+  showing idle, running, finished or error; the file name, with the exact
+  command, folder and exit code on hover; the elapsed time; Clear (the bin
+  icon, on the Output tab); a ⋯ menu with find, copy, save, wrap, times and
+  clear; a button that moves the results beside or below the code; and one
+  that hides them. Run / Stop and Check are in the top bar.
 - **Charts:** hover for a crosshair with every line's value at that step;
   auto / full / log per chart; checkboxes in the legend toggle previous runs.
 - **Confusion matrix:** click a cell to list the sample indices in it, with
   "copy as list".
 - **Figures:** click to toggle natural size; right-click to copy or save.
-- **Menus:** File, Edit, Run, Console, View (themes live here), Help.
+- **Menus:** File, Edit, Run, Console, View (themes live here) and Help are
+  all under the ☰ button at the top left. macOS also keeps a small system
+  menu bar.
 
 ## Try it
 
-The example project at `examples/tour` has a file per feature:
+**Try an example** on the start page copies nine beginner programs to
+`Documents/SPAWN Examples` and opens the first:
+
+| File                             | Shows                                          |
+| -------------------------------- | ---------------------------------------------- |
+| `01_hello.py`                    | `print()` and the Run button                   |
+| `02_variables.py`                | variables                                      |
+| `03_input.py`                    | answering `input()` in the results             |
+| `04_if_else.py`, `05_loops.py`   | decisions and loops                            |
+| `06_lists.py`, `07_functions.py` | lists and functions                            |
+| `08_guessing_game.py`            | a small game that puts them together           |
+| `09_fix_the_mistake.py`          | an error on purpose, and how SPAWN explains it |
+
+The data and machine-learning tour is in the subfolder
+`more (data and machine learning)`. It needs packages a first-week learner
+will not have yet:
 
 | File                                      | Shows                                                                                   |
 | ----------------------------------------- | --------------------------------------------------------------------------------------- |
 | `main.py`                                 | `input()` inside SPAWN                                                                  |
-| `assignment.docx`                         | a handout as a tab                                                                      |
 | `train.py`                                | live loss and accuracy curves, pure Python                                              |
 | `overfit.py`                              | `loss` vs `val_loss` with the gap shaded, a spike kept off-scale, one-off prints listed |
 | `renderers.py`                            | Shift+Enter cells: dict → table, confusion matrix, image grids, array card              |
@@ -539,9 +728,18 @@ The example project at `examples/tour` has a file per feature:
 | `progress.py`                             | carriage-return bars                                                                    |
 | `error.py`, `syntax_error.py`, `flood.py` | tracebacks and a 20,000-line flood                                                      |
 
+The Word handout `assignment.docx` is in the repository's `examples/tour`
+folder but is not copied with the examples.
+
 ## Not yet
 
 - Debugger with breakpoints and stepping (Phase 4).
+- "Save as". To keep a copy under another name, copy the file in your file
+  manager.
+- Charts inside the results when you press Run: `plt.show()` opens a separate
+  Python window and the run waits until it is closed. Inline charts work in
+  the Interactive Console.
+- Rename symbol across files: it renames within the current file only.
 - PDF handouts, plotly figures, seaborn is fine but plotly needs its own
   renderer.
 - Model architecture tree for `nn.Module`, scatter from (N, 2) / (N, 3)
@@ -549,17 +747,27 @@ The example project at `examples/tour` has a file per feature:
   shape tracing through a forward pass: all planned on top of the Interactive
   Console.
 - Remote / SSH, notebooks, extensions: later, if ever.
-- Links inside a `.docx` handout do not open; copy the address instead.
+- Links inside a `.docx` handout do not open.
 - Conda environments are not discovered automatically (use Browse).
 - If pyright was installed with nvm or volta, SPAWN may not find Node when
-  opened from the dock or app menu. Set the pyright path in Settings, or use
-  "Run pyright through uv".
+  opened from the dock or app menu. Set the pyright path in Settings, or turn
+  on "Download the code-help program automatically (pyright, through uv)".
 
 ## Where things live
 
-- Settings and session: `~/.local/share/dev.stonetoad.spawn/spawn.json`
-- Your themes: `~/.config/dev.stonetoad.spawn/themes/*.json`
+- Settings and session: `spawn.json`, and run history in `runs.json`, in
+  `~/.local/share/dev.stonetoad.spawn/` on Linux,
+  `~/Library/Application Support/dev.stonetoad.spawn/` on macOS and
+  `%APPDATA%\dev.stonetoad.spawn\` on Windows.
+- Your themes: `~/.config/dev.stonetoad.spawn/themes/*.json` on Linux,
+  `~/Library/Application Support/dev.stonetoad.spawn/themes/` on macOS,
+  `%APPDATA%\dev.stonetoad.spawn\themes\` on Windows.
+- The examples: `Documents/SPAWN Examples`.
 - The kernel script SPAWN runs in your interpreter:
-  `~/.cache/dev.stonetoad.spawn/pool/pool.py` (written by SPAWN, stdlib only)
+  `~/.cache/dev.stonetoad.spawn/pool/pool.py` on Linux (written by SPAWN,
+  stdlib only).
 - Blank window on Linux (WebKitGTK + some GPU drivers): launch with
   `SPAWN_SAFE_RENDER=1 spawn`.
+- Title bar on Linux: hidden on Hyprland, Sway, niri and river.
+  `SPAWN_TITLEBAR=1 spawn` keeps it; `SPAWN_TITLEBAR=0 spawn` hides it
+  anywhere.

@@ -64,7 +64,10 @@ in course material, documentation and other editors: **Project** (the folder
 SPAWN has open), **Session** (what is restored on launch), **Python
 Interpreter** / **Select Python Interpreter**, **Interactive Console** (the
 persistent kernel), **Run** / **Run File** / **Run Cell** / **Run Selection**,
-**Error** / **Traceback**, **Variables** pane, **Metrics** tab. Do not invent
+**Error** / **Traceback**, **Variables** pane, **Metrics** tab. The parts of the
+window have plain names too: **Files** (the list of files in the project), the
+**results** (with the Output, Metrics and Check tabs), **Code help** (what
+pyright provides). Do not invent
 names for things that already have one. The app itself is called SPAWN; its
 personality comes from design, not vocabulary.
 
@@ -107,12 +110,16 @@ this automatically.
 - Rust: no `unwrap()` or `expect()` outside `#[cfg(test)]`. Clippy denies
   them, plus `panic!` and `dbg!`. Recover or return an `Error`.
 - Files stay around 300 lines. If a file must be longer, say why in the PR.
-- Modules have one direction of dependency. `src/ipc` is the only place that
-  imports `@tauri-apps/*`. `src/ui` knows nothing about Tauri. `src/theme`
+- Modules have one direction of dependency. Almost all `@tauri-apps/*`
+  imports are in `src/ipc`; the exceptions are `src/app/App.tsx`,
+  `src/app/window.ts`, `src/app/examples.ts`, `src/spawn/controller.ts`,
+  `src/pool/live.ts` and `src/theme/store.ts`. New code goes through
+  `src/ipc`. `src/ui` knows nothing about Tauri. `src/theme`
   depends only on its schema. See
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- CSS: every colour, font, size, spacing and radius is a `--sp-*` token written
-  by the theme system. No literals in stylesheets under `src/`.
+- CSS: every colour and font is a `--sp-*` token written by the theme system.
+  No colour or font literals in stylesheets under `src/`. Use the tokens for
+  spacing and radius too wherever one fits.
 - Tests ship with the feature, not after. Vitest for `src/`, `cargo test` for
   `src-tauri/`. Pure logic (output parsing, tree model, theme tokens) is tested
   directly; keep the Tauri runtime out of tests by going through `src/ipc`
@@ -133,9 +140,11 @@ Buttons, menus, the palette and keybindings all go through `runCommand`.
 ### Adding a built-in theme
 
 1. Write `themes/<name>.json` following [docs/THEMES.md](docs/THEMES.md).
-2. Import it in `src/theme/builtin.ts` and add it to `builtinThemes`.
+2. Nothing to register: every file in `themes/` is picked up
+   (`src/theme/builtin.ts` globs the folder).
 3. Run `npm test`. The theme suite validates every shipped theme and checks
-   that each syntax key has a colour.
+   that each syntax key has a colour, and `contrast.test.ts` checks that it
+   is readable.
 
 ### Adding a Tauri command (Rust side)
 

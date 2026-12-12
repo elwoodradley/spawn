@@ -7,7 +7,7 @@ panel and plots all read the same tokens.
 ## Where themes live
 
 - Shipped themes: `themes/*.json` in the repo. Every file there is picked up
-  automatically. Dark: Pond (the default), Bog, Catppuccin Mocha, Dracula,
+  automatically. Dark: Pond (the default, except on Omarchy), Bog, Catppuccin Mocha, Dracula,
   Everforest, Gruvbox Dark, High Contrast Dark, Ink, Kanagawa, Nord, One Dark,
   Rosé Pine, Solarized Dark, Tokyo Night. Light: Lily, Catppuccin Latte,
   GitHub Light, Gruvbox Light, High Contrast Light, Paper, Rosé Pine Dawn,
@@ -15,6 +15,10 @@ panel and plots all read the same tokens.
   authors' names and MIT licences in the `author` field; where a light
   palette's colour was too pale to read as code, it is the same hue a step
   darker.
+- On Omarchy an extra theme named Omarchy is built from
+  `~/.local/state/omarchy/current/theme/colors.toml`. It follows theme
+  switches and is the default until you pick another. Its fonts, spacing and
+  radius come from Pond.
 - Every shipped theme must pass `src/theme/contrast.test.ts`: text at least
   4.5:1 on the editor and panels, button text 4.5:1 on the accent, syntax
   colours 3:1 (comments, docstrings and punctuation 2.5:1), errors and
@@ -148,8 +152,8 @@ Unknown keys are rejected so a typo cannot silently do nothing.
 | `grid`       | grid lines                                           |
 | `series`     | list of at least one colour; series cycle through it |
 
-Phase 2 injects these into matplotlib, seaborn and plotly figures so plots
-match the theme.
+These are applied to matplotlib and seaborn figures in the Interactive
+Console so plots match the theme. Plotly is not supported yet.
 
 ### `filter` (optional)
 
