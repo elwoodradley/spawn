@@ -230,3 +230,24 @@ describe("summarize", () => {
     expect(summarize([item("skip")], false)).toBe("Nothing to check");
   });
 });
+
+describe("runChecks on a program that makes its own files", () => {
+  it("is not red on the first check, before the run has created them", async () => {
+    const w = world({
+      files: {
+        "/hw/main.py": [
+          'with open("scores.txt", "w") as f:',
+          '    f.write("3")',
+          'print(open("scores.txt").read())',
+          'if os.path.exists("save.txt"):',
+          '    print(open("save.txt").read())',
+          "",
+        ].join("\n"),
+      },
+    });
+    await runChecks(portsFor(w));
+    const paths = finalById(w.emitted).paths;
+    expect(paths.state).toBe("pass");
+    expect(paths.rows?.map((r) => r.state)).toEqual(["pass", "pass", "pass"]);
+  });
+});

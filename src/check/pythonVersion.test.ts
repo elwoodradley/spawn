@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  describeNeed,
   expectedPython,
   parseVersion,
   pythonVersionItem,
@@ -91,7 +92,7 @@ describe("pythonVersionItem", () => {
     expect(ok.title).toBe("Python 3.12.3 matches >=3.11 (pyproject.toml)");
     const bad = pythonVersionItem(expectation, "3.9.6");
     expect(bad.state).toBe("fail");
-    expect(bad.title).toBe("Course expects Python >=3.11 but you are running 3.9.6");
+    expect(bad.title).toBe("This project needs Python 3.11 or newer; the selected Python is 3.9.6");
     expect(bad.action?.command).toBe("metamorphosis.open");
   });
 
@@ -99,5 +100,55 @@ describe("pythonVersionItem", () => {
     expect(pythonVersionItem(null, "3.12.3").state).toBe("skip");
     expect(pythonVersionItem(expectation, null).state).toBe("warn");
     expect(pythonVersionItem({ ...expectation, spec: "latest" }, "3.12.3").state).toBe("warn");
+  });
+});
+
+describe("requiresPythonFrom and tables", () => {
+  it("ignores requires-python in a table that is not [project]", () => {
+    const other = '[tool.x]\nrequires-python = ">=3.13"\n';
+    expect(requiresPythonFrom(other)).toBeNull();
+    expect(expectedPython({ pyproject: other, pythonVersionFile: "3.11" })?.source).toBe(
+      ".python-version",
+    );
+    const both = [
+      "[tool.x]",
+      'requires-python = ">=3.13"',
+      "",
+      "[project] # the real one",
+      'name = "hw"',
+      "requires-python = '>=3.10'",
+      "",
+      "[tool.y]",
+      'requires-python = ">=3.14"',
+    ].join("\n");
+    expect(requiresPythonFrom(both)).toBe(">=3.10");
+    expect(requiresPythonFrom('[project.urls]\nrequires-python = ">=3.13"\n')).toBeNull();
+    expect(requiresPythonFrom('[[tool.list]]\nrequires-python = ">=3.13"\n')).toBeNull();
+  });
+
+  it("still reads a file that has no table headers at all", () => {
+    expect(requiresPythonFrom('requires-python = ">=3.11"\n')).toBe(">=3.11");
+  });
+});
+
+describe("pythonVersionItem wording", () => {
+  it("says what the project needs in plain words", () => {
+    expect(describeNeed(">=3.11")).toBe("3.11 or newer");
+    expect(describeNeed(">=3.10,<3.13")).toBe(">=3.10,<3.13");
+    expect(describeNeed("3.11")).toBe("3.11");
+    const pinned = { spec: "~=3.11.0", display: "3.11", source: ".python-version" as const };
+    expect(pythonVersionItem(pinned, "3.9.6").title).toBe(
+      "This project needs Python 3.11; the selected Python is 3.9.6",
+    );
+  });
+
+  it("does not ask a beginner to write configuration files, or talk about interpreters' versions", () => {
+    expect(pythonVersionItem(null, "3.12.3").hint).toBe(
+      "Nothing to check unless your course says which Python version to use.",
+    );
+    const expectation = { spec: ">=3.11", display: ">=3.11", source: "pyproject.toml" as const };
+    expect(pythonVersionItem(expectation, null).title).toBe(
+      "Python version: SPAWN could not find out which Python version is selected",
+    );
   });
 });

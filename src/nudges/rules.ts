@@ -53,11 +53,10 @@ function deviceNudge(ctx: NudgeContext): Nudge | null {
   // Something already on the accelerator means the run uses it; a tensor
   // moved back with .cpu() for plotting or printing is not worth a word.
   if (ctx.variables.some((v) => v.device === device)) return null;
-  const label = device === "cuda" ? "CUDA" : "MPS";
-  const name = ctx.ml?.deviceName ? `${label} (${ctx.ml.deviceName})` : label;
+  const gpu = ctx.ml?.deviceName ? `a GPU (${ctx.ml.deviceName})` : "a GPU";
   return {
     id: `device-cpu-${device}`,
-    message: `This run is on CPU. ${name} is available and would be much faster.`,
+    message: `Your tensors are on the CPU, but this computer has ${gpu} that would be much faster. Move the model and each batch with .to("${device}").`,
   };
 }
 
@@ -70,9 +69,11 @@ function bigVariableNudge(ctx: NudgeContext): Nudge | null {
   if (total <= 0) return null;
   const largest = sized(ctx).sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0];
   if (!largest || (largest.size ?? 0) <= ONE_VARIABLE_SHARE * total) return null;
+  const kind = kindWord(largest);
+  const smaller = kind === "DataFrame" ? "load fewer rows" : "work with a smaller part of it";
   return {
     id: `big-variable:${largest.name}`,
-    message: `The ${kindWord(largest)} ${largest.name} is ${formatBytes(largest.size ?? 0)}, and this machine has ${formatBytes(total)}.`,
+    message: `The ${kind} ${largest.name} takes ${formatBytes(largest.size ?? 0)} of this computer's ${formatBytes(total)} of memory. If things get slow, ${smaller}, or free it with del ${largest.name}.`,
   };
 }
 
@@ -83,7 +84,7 @@ function heavyConsoleNudge(ctx: NudgeContext): Nudge | null {
   if (sum < HEAVY_MIN_BYTES || sum < HEAVY_SHARE_OF_AVAILABLE * available) return null;
   return {
     id: "console-heavy",
-    message: `The console holds ${formatBytes(sum)} of arrays; restart it to free memory if you are done with them.`,
+    message: `The Interactive Console is holding ${formatBytes(sum)} of data. If you are finished with it, restart the console to free that memory.`,
   };
 }
 
@@ -94,7 +95,7 @@ function allVariablesNudge(ctx: NudgeContext): Nudge | null {
   if (sum <= ALL_VARIABLES_SHARE * total) return null;
   return {
     id: "big-total",
-    message: `Your variables hold ${formatBytes(sum)} together, and this machine has ${formatBytes(total)}.`,
+    message: `Your variables take ${formatBytes(sum)} of this computer's ${formatBytes(total)} of memory together.`,
   };
 }
 

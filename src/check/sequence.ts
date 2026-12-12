@@ -7,7 +7,7 @@
 import type { SpawnRequest } from "../ipc";
 import { freshRunItem } from "./freshRun";
 import { CHECK_TITLES, type CheckItem, type CheckRow } from "./model";
-import { classifyPath, isAbsolutePath, pathsItem, scanPaths } from "./paths";
+import { classifyPath, creationOf, isAbsolutePath, pathsItem, scanPaths } from "./paths";
 import type { RunResult } from "./process";
 import { expectedPython, pythonVersionItem } from "./pythonVersion";
 import { buildTestCommand, findTestTargets, hasTests, testsItem } from "./tests";
@@ -69,7 +69,8 @@ async function checkPaths(ports: CheckPorts): Promise<void> {
   }
   const ctx = { file: ports.file, cwdLabel: ports.cwdLabel, otherLabel: ports.otherLabel };
   const rows: CheckRow[] = [];
-  for (const ref of scanPaths(source)) {
+  const refs = scanPaths(source);
+  for (const ref of refs) {
     if (ports.signal.aborted) return;
     const needsLookup = !isAbsolutePath(ref.path) && ref.use !== "write";
     const fromCwd = needsLookup ? await safeExists(ports, ports.join(ports.cwd, ref.path)) : false;
@@ -77,7 +78,7 @@ async function checkPaths(ports: CheckPorts): Promise<void> {
       needsLookup && ports.otherDir !== null
         ? await safeExists(ports, ports.join(ports.otherDir, ref.path))
         : null;
-    rows.push(classifyPath(ref, { fromCwd, fromOther }, ctx));
+    rows.push(classifyPath(ref, { fromCwd, fromOther }, ctx, creationOf(ref, refs)));
   }
   ports.emit(pathsItem(rows));
 }
@@ -113,6 +114,7 @@ async function checkFreshRun(ports: CheckPorts): Promise<void> {
     freshRunItem(result, {
       file: ports.file,
       root: ports.root,
+      cwd: ports.cwd,
       timeoutSeconds: ports.timeoutMs / 1000,
     }),
   );

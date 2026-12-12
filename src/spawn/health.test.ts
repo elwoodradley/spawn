@@ -313,3 +313,22 @@ describe("shape", () => {
     expect(noiseLevel([0, 1, 0, 1])).toBeCloseTo(1 / Math.SQRT2);
   });
 });
+
+describe("programs that are not training anything", () => {
+  it("says nothing about a count of errors or a cost that stays put", () => {
+    const errors = series("errors", () => 0, 20);
+    const cost = series("cost", () => 4.99, 20);
+    expect(analyzeHealth({ series: [errors, cost] })).toEqual([]);
+    expect(analyzeHealth({ series: [errors, cost], xUnit: "sample" })).toEqual([]);
+  });
+
+  it("still speaks up about the same names once the run prints epochs", () => {
+    const cost = series("cost", () => 4.99, 20);
+    expect(analyzeHealth({ series: [cost], xUnit: "epoch" }).length).toBeGreaterThan(0);
+  });
+
+  it("always treats a series called loss as a loss", () => {
+    const loss = series("loss", () => 0.7, 20);
+    expect(analyzeHealth({ series: [loss] }).length).toBeGreaterThan(0);
+  });
+});

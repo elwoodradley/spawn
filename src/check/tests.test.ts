@@ -53,7 +53,7 @@ describe("buildTestCommand", () => {
     const dirOnly = { files: [], hasTestsDir: true };
     expect(
       buildTestCommand({ python, targets: dirOnly, hasPytest: false, custom: null })?.args,
-    ).toEqual(["-m", "unittest", "discover", "-p", "*test*.py", "-s", "tests", "-t", "."]);
+    ).toEqual(["-m", "unittest", "discover", "-p", "*test*.py", "-s", "tests"]);
     expect(
       buildTestCommand({
         python,
@@ -163,5 +163,41 @@ describe("testsItem", () => {
       "Tests could not start: no such file",
     );
     expect(testsItem({ command, code: 5, output: "= no tests ran in 0.01s =" }).state).toBe("warn");
+  });
+});
+
+describe("testsItem when unittest cannot import the tests folder", () => {
+  const unittest = {
+    program: "p",
+    args: [],
+    label: "python -m unittest discover -p *test*.py -s tests",
+    runner: "unittest" as const,
+  };
+  const output = [
+    "Traceback (most recent call last):",
+    '  File "/usr/lib/python3.13/unittest/loader.py", line 311, in discover',
+    "    raise ImportError('Start directory is not importable: %r' % start_dir)",
+    "ImportError: Start directory is not importable: 'tests'",
+  ].join("\n");
+
+  it("is a warning in plain words, not a red failure the student did not cause", () => {
+    const item = testsItem({ command: unittest, code: 1, output });
+    expect(item.state).toBe("warn");
+    expect(item.title).toBe(
+      "The tests could not be started. They are probably written for pytest, which is not installed for this Python.",
+    );
+    expect(item.hint).toBe("Command: python -m unittest discover -p *test*.py -s tests");
+    expect(item.detail).toContain("Start directory is not importable");
+  });
+
+  it("leaves pytest and custom commands that print the same words alone", () => {
+    const pytest = { ...unittest, runner: "pytest" as const, label: "python -m pytest -q" };
+    expect(testsItem({ command: pytest, code: 1, output }).state).toBe("fail");
+  });
+
+  it("says there is nothing to run when the project has no test files", () => {
+    expect(testsItem({ command: null, code: null, output: "" }).title).toBe(
+      "Tests: this project has no test files, so there is nothing to run",
+    );
   });
 });

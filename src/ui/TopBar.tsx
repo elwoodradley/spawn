@@ -8,7 +8,7 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import { runCommand } from "../app/commands";
 import { chordLabel } from "../app/keybindings";
-import { sidebarVisible } from "../app/layout";
+import { setSidebarTab, sidebarVisible } from "../app/layout";
 import { activeFilePath, brood } from "../app/state";
 import { spawnStatus, stopSpawn } from "../spawn/controller";
 import Icon from "./Icon";
@@ -52,6 +52,11 @@ export default function TopBar(props: { menus: () => Menu[] }) {
   });
 
   const runnable = () => /\.pyw?$/i.test(activeFilePath() ?? "");
+  // A greyed-out button with no reason given reads as broken.
+  const whyNot = () =>
+    activeFilePath() === null
+      ? "Open a Python file first"
+      : "Only Python files can be run (names ending in .py)";
 
   return (
     <header class="sp-topbar sp-chrome sp-no-print">
@@ -87,7 +92,12 @@ export default function TopBar(props: { menus: () => Menu[] }) {
           classList={{ "is-on": sidebarVisible() }}
           title={`${sidebarVisible() ? "Hide" : "Show"} the files in this project (${chordLabel("Mod-B")})`}
           aria-pressed={sidebarVisible()}
-          onClick={() => void runCommand("view.toggleSidebar")}
+          onClick={() => {
+            // The button says Files, so it shows files, whichever tab the
+            // side panel was left on.
+            if (!sidebarVisible()) setSidebarTab("brood");
+            void runCommand("view.toggleSidebar");
+          }}
         >
           <Icon name="folder" size={14} />
           Files
@@ -103,7 +113,7 @@ export default function TopBar(props: { menus: () => Menu[] }) {
             <button
               class="sp-topbar__run"
               disabled={!runnable()}
-              title={`Run this file (${chordLabel("F5")})`}
+              title={runnable() ? `Run this file (${chordLabel("F5")})` : whyNot()}
               onClick={() => void runCommand("spawn.run")}
             >
               <Icon name="play" size={12} />
@@ -123,7 +133,7 @@ export default function TopBar(props: { menus: () => Menu[] }) {
         <button
           class="sp-topbar__button"
           disabled={!runnable()}
-          title={`Check this file before submitting (${chordLabel("F6")})`}
+          title={runnable() ? `Check this file before submitting (${chordLabel("F6")})` : whyNot()}
           onClick={() => void runCommand("check.run")}
         >
           Check

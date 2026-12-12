@@ -7,6 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createSignal } from "solid-js";
 
 import { dirtyPaths } from "../editor/documents";
+import { spawnStatus } from "../spawn/controller";
 import { confirm, isDirectory } from "../ipc";
 import { openBrood, openFile, setLastCroak } from "./state";
 
@@ -18,8 +19,18 @@ export async function requestQuit(): Promise<void> {
   const dirty = dirtyPaths().size;
   if (dirty > 0) {
     const ok = await confirm(
-      `${dirty} file${dirty === 1 ? " has" : "s have"} unsaved changes. Quit without saving?`,
+      `${dirty} file${dirty === 1 ? " has" : "s have"} changes you have not saved. Quit and lose them?`,
+      { yes: "Quit without saving", no: "Go back" },
     );
+    if (!ok) return;
+  }
+  // Quitting ends whatever is running; hours of training should not go
+  // because of a stray Cmd+Q.
+  if (spawnStatus() === "running") {
+    const ok = await confirm("A program is still running. Quit and stop it?", {
+      yes: "Quit",
+      no: "Keep running",
+    });
     if (!ok) return;
   }
   await getCurrentWindow().destroy();
@@ -27,7 +38,7 @@ export async function requestQuit(): Promise<void> {
 
 export async function installCloseGuard(): Promise<() => void> {
   return getCurrentWindow().onCloseRequested(async (event) => {
-    if (dirtyPaths().size === 0) return;
+    if (dirtyPaths().size === 0 && spawnStatus() !== "running") return;
     event.preventDefault();
     await requestQuit();
   });

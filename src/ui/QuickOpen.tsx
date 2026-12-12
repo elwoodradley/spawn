@@ -62,6 +62,18 @@ export default function QuickOpen() {
     void openFile(path);
   };
 
+  // Keep the highlighted row in sight when the arrow keys move past the fold.
+  createEffect(
+    on(index, () => {
+      queueMicrotask(() => {
+        const row = document.querySelector(".sp-palette-list .is-selected");
+        if (row instanceof HTMLElement && typeof row.scrollIntoView === "function") {
+          row.scrollIntoView({ block: "nearest" });
+        }
+      });
+    }),
+  );
+
   const onKeyDown = (e: KeyboardEvent) => {
     const count = results().length;
     if (e.key === "Escape") closeQuickOpen();

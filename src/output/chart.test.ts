@@ -299,3 +299,16 @@ describe("bounded metrics", () => {
     expect(boundedRange("loss", [0.5], { min: 0.4, max: 1.2, clipped: false }).max).toBe(1.2);
   });
 });
+
+describe("niceTicks on a range only a rounding error wide", () => {
+  it("returns instead of looping", () => {
+    const ticks = niceTicks(0.9999999999999999, 1);
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(ticks.length).toBeLessThanOrEqual(50);
+  });
+
+  it("never returns more ticks than an axis can show", () => {
+    expect(niceTicks(0.3, 0.30000000000000004).length).toBeLessThanOrEqual(50);
+    expect(valueTicks(0.9999999999999999, 1).length).toBeLessThanOrEqual(50);
+  });
+});

@@ -57,6 +57,14 @@ export function cellTitle(lineText: string): string | null {
   return title.length > 0 ? title : null;
 }
 
+/** Does the document have at least one `# %%` line? */
+export function hasCellMarkers(doc: DocLike): boolean {
+  for (let n = 1; n <= doc.lines; n++) {
+    if (isCellMarker(doc.line(n).text)) return true;
+  }
+  return false;
+}
+
 /** Split a document into cells. A file with no markers is one cell. */
 export function parseCells(input: DocLike | string): CellRange[] {
   const doc = typeof input === "string" ? docFromString(input) : input;

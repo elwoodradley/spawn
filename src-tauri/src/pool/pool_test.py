@@ -132,6 +132,12 @@ def main(python: str) -> int:
     expect(err["kind"] == "error" and err["type"] == "ZeroDivisionError", "errors become payloads")
     expect('line 12' in err["traceback"], "traceback lines are offset by startLine")
     expect("pool.py" not in err["traceback"], "pool internals stay out of tracebacks")
+
+    ev = request("exec", code="x = 1\ny = 2\nz = (3,\n", file="t.py", startLine=40, scope="cell")
+    err = ev[0]["payload"]
+    expect(err["kind"] == "error" and err["type"] == "SyntaxError", "a syntax error in a cell becomes a payload")
+    expect("line 42" in err["traceback"], "a syntax error reports the line in the file, not in the cell")
+    expect("ast.py" not in err["traceback"], "Python's own parser stays out of a syntax error's traceback")
     ev = request("exec", code="import definitely_not_a_module", file="t.py", startLine=1, scope="cell")
     expect("spawn_import" not in ev[0]["payload"]["traceback"], "the import hook frame is hidden too")
 
@@ -317,6 +323,34 @@ def main(python: str) -> int:
             if msg.get("event") == "done":
                 break
         expect(any(m.get("payload", {}).get("type") == "KeyboardInterrupt" for m in msgs), "SIGINT interrupts a blocking sleep")
+
+    if os.name != "nt":
+        # What SPAWN really does on Unix: the interrupt op AND a SIGINT, for
+        # one press. Every exec must still end with `done`, and the console
+        # must survive any number of presses, running or idle.
+        ended = 0
+        for _ in range(25):
+            rid += 1
+            conn.sendall((json.dumps({"id": rid, "op": "exec", "code": "while True: pass", "file": "t.py", "startLine": 1, "scope": "cell"}) + "\n").encode())
+            time.sleep(0.05)
+            conn.sendall((json.dumps({"op": "interrupt"}) + "\n").encode())
+            child.send_signal(2)
+            while True:
+                msg = json.loads(reader.readline())
+                if msg.get("id") == rid and msg.get("event") == "done":
+                    ended += 1
+                    break
+                if msg.get("id") == rid and msg.get("event") == "result":
+                    break
+        expect(ended == 25, f"a double interrupt always ends the exec with done ({ended}/25)")
+        for _ in range(50):
+            conn.sendall((json.dumps({"op": "interrupt"}) + "\n").encode())
+            child.send_signal(2)
+        time.sleep(0.2)
+        ev = request("exec", code="'still alive'", file="t.py", startLine=1, scope="cell")
+        expect(ev[0].get("payload", {}).get("text") == "'still alive'", "interrupts while idle leave the console alone")
+        names = {v["name"] for v in request("variables")[-1]["data"]}
+        expect("y" in names, "variables survive the interrupts")
 
     rid += 1
     conn.sendall((json.dumps({"id": rid, "op": "shutdown"}) + "\n").encode())

@@ -143,3 +143,46 @@ describe("line endings", () => {
     closeDocument("/p/win.py");
   });
 });
+
+describe("save-time clean-ups", () => {
+  const all = { trimTrailingWhitespace: true, insertFinalNewline: true };
+
+  it("leaves the cursor where it was", async () => {
+    const { EditorSelection, EditorState } = await import("@codemirror/state");
+    const { saveTransformChanges } = await import("./documents");
+    const start = EditorState.create({
+      doc: "a = 1  \nprint(a)",
+      selection: EditorSelection.cursor(11),
+    });
+    const next = start.update({ changes: saveTransformChanges(start.doc, all) }).state;
+    expect(next.doc.toString()).toBe("a = 1\nprint(a)\n");
+    // Two blanks before it were removed; it is still between "pri" and "nt".
+    expect(next.selection.main.head).toBe(9);
+    expect(next.doc.sliceString(6, 9)).toBe("pri");
+  });
+
+  it("keeps a cursor at the very end on the last line of code", async () => {
+    const { EditorSelection, EditorState } = await import("@codemirror/state");
+    const { saveTransformChanges } = await import("./documents");
+    const start = EditorState.create({ doc: "x = 1", selection: EditorSelection.cursor(5) });
+    const next = start.update({ changes: saveTransformChanges(start.doc, all) }).state;
+    expect(next.doc.toString()).toBe("x = 1\n");
+    expect(next.selection.main.head).toBe(5);
+  });
+
+  it("changes nothing when there is nothing to clean", async () => {
+    const { EditorState } = await import("@codemirror/state");
+    const { saveTransformChanges } = await import("./documents");
+    expect(saveTransformChanges(EditorState.create({ doc: "x = 1\n" }).doc, all)).toEqual([]);
+    expect(saveTransformChanges(EditorState.create({ doc: "" }).doc, all)).toEqual([]);
+    const off = { trimTrailingWhitespace: false, insertFinalNewline: false };
+    expect(saveTransformChanges(EditorState.create({ doc: "x  " }).doc, off)).toEqual([]);
+  });
+
+  it("replaces only the part of a reloaded file that differs", async () => {
+    const { minimalReplace } = await import("./documents");
+    expect(minimalReplace("abc def ghi", "abc XYZ ghi")).toEqual({ from: 4, to: 7, insert: "XYZ" });
+    expect(minimalReplace("aaa", "aaaa")).toEqual({ from: 3, to: 3, insert: "a" });
+    expect(minimalReplace("same", "same")).toEqual({ from: 4, to: 4, insert: "" });
+  });
+});

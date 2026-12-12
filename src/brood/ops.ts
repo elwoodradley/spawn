@@ -6,6 +6,7 @@
 import { createSignal } from "solid-js";
 
 import { forgetPath, openFile, relocatePath, setLastCroak } from "../app/state";
+import { dirtyPaths } from "../editor/documents";
 import {
   baseName,
   confirm,
@@ -95,9 +96,25 @@ export async function commitEdit(name: string): Promise<void> {
   }
 }
 
+/**
+ * What the delete prompt says. Deleting here does not go through the Trash,
+ * and a beginner has no reason to guess that, so it is spelled out.
+ */
+export function deletePrompt(path: string, isDir: boolean, unsaved: readonly string[]): string {
+  const name = baseName(path);
+  const what = isDir ? `the folder ${name} and everything inside it` : name;
+  const inside = unsaved.some(
+    (p) => p === path || p.startsWith(`${path}/`) || p.startsWith(`${path}\\`),
+  );
+  const lost = inside ? " Changes you have not saved will be lost too." : "";
+  return `Delete ${what} for good? It will not go to the Trash and cannot be brought back.${lost}`;
+}
+
 export async function deleteEntry(path: string, isDir: boolean): Promise<void> {
-  const what = isDir ? "folder and everything in it" : "file";
-  const ok = await confirm(`Delete ${baseName(path)}? This removes the ${what} from disk.`);
+  const ok = await confirm(deletePrompt(path, isDir, [...dirtyPaths()]), {
+    yes: "Delete",
+    no: "Keep",
+  });
   if (!ok) return;
   try {
     await removePath(path);

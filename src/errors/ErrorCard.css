@@ -108,6 +108,18 @@
   align-items: center;
   gap: var(--sp-space-sm);
 }
+/* A button with the exact command it runs on a line of its own under it. */
+.sp-error-card__run {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-space-xs);
+}
+.sp-error-card__command {
+  color: var(--sp-color-fg-muted);
+  font-size: calc(var(--sp-font-size-mono) * 0.85);
+  overflow-wrap: anywhere;
+}
 .sp-error-card__button {
   padding: var(--sp-space-xs) var(--sp-space-md);
   border: 1px solid transparent;

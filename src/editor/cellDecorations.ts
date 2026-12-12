@@ -18,7 +18,7 @@ import {
 } from "@codemirror/view";
 
 import { runCommand } from "../app/commands";
-import { cellAt, parseCells, type CellRange } from "./cells";
+import { cellAt, hasCellMarkers, parseCells, type CellRange } from "./cells";
 
 /** Who runs a cell when its button is clicked. Set by the pool commands. */
 let runCellAt: ((view: EditorView, pos: number) => void) | null = null;
@@ -40,7 +40,8 @@ class SpawnButton extends WidgetType {
     const button = document.createElement("button");
     button.className = "sp-cell-spawn";
     button.type = "button";
-    button.title = "Run this cell in the Interactive Console (Shift+Enter)";
+    button.title =
+      "Run the lines from here to the next # %% line in the Interactive Console (Shift+Enter)";
     button.textContent = "▶ run";
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", (event) => {
@@ -72,7 +73,11 @@ function buildDecorations(view: EditorView): DecorationSet {
       } else if (active && cell?.index === active.index && cells.length > 1) {
         builder.add(line.from, line.from, activeLine);
       }
-      if (isMarker && cell) {
+      // The lines above the first marker (usually the imports) are a cell
+      // too. Without a button there, the first "run" a learner sees is on
+      // the second cell, and it fails because the imports never ran.
+      const isTop = cell?.markerLine === null && cell.fromLine === line.number;
+      if ((isMarker || isTop) && cell) {
         builder.add(
           line.to,
           line.to,
@@ -125,10 +130,22 @@ const cellGutter = gutter({
 });
 
 /** Keys that CodeMirror would otherwise consume. */
+/**
+ * Shift+Enter runs a cell only in a file that has cells. In a plain file it
+ * is almost always a slip (Shift still held after a capital letter or a
+ * quote), and running the whole file in the Interactive Console, input()
+ * calls and all, is a surprising answer to a slip. There it is an ordinary
+ * Enter. The menu commands still run a plain file in the console on purpose.
+ */
+const inCellFile =
+  (id: string) =>
+  (view: EditorView): boolean =>
+    hasCellMarkers(view.state.doc) ? run(id) : false;
+
 const cellKeymap = Prec.high(
   keymap.of([
-    { key: "Shift-Enter", run: () => run("pool.spawnCell") },
-    { key: "Mod-Shift-Enter", run: () => run("pool.spawnCellStay") },
+    { key: "Shift-Enter", run: inCellFile("pool.spawnCell") },
+    { key: "Mod-Shift-Enter", run: inCellFile("pool.spawnCellStay") },
     { key: "Alt-Enter", run: () => run("pool.spawnSelection") },
   ]),
 );

@@ -18,6 +18,12 @@ export interface SpawnRequest {
   args: string[];
   cwd?: string;
   env?: Record<string, string>;
+  /**
+   * Pace output to what the page can draw. The caller must then call the
+   * `ack` handed to its event callback once each stdout or stderr event has
+   * been drawn; Rust holds the next batch until it does (or a second passes).
+   */
+  flowControl?: boolean;
 }
 
 export interface ProcHandle {
@@ -31,14 +37,26 @@ export interface ProcHandle {
 
 export async function spawnProcess(
   request: SpawnRequest,
-  onEvent: (event: ProcEvent) => void,
+  onEvent: (event: ProcEvent, ack: () => void) => void,
 ): Promise<ProcHandle> {
   const channel = new Channel<ProcEvent>();
-  channel.onmessage = onEvent;
+  // Output can arrive before the id does, so an acknowledgement waits for it.
+  let resolveId: (id: number) => void = () => {};
+  const idReady = new Promise<number>((resolve) => (resolveId = resolve));
+  const ack = () => {
+    void idReady.then((id) => invoke("proc_ack", { id })).catch(() => {});
+  };
+  channel.onmessage = (event) => onEvent(event, ack);
   const id = await invoke<number>("proc_spawn", {
-    request: { ...request, args: request.args, env: request.env ?? {} },
+    request: {
+      ...request,
+      args: request.args,
+      env: request.env ?? {},
+      flowControl: request.flowControl ?? false,
+    },
     onEvent: channel,
   });
+  resolveId(id);
   return {
     id,
     write: (data) => invoke("proc_write", { id, data }),

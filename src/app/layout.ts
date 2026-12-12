@@ -20,8 +20,10 @@ if (typeof window !== "undefined") {
   window.addEventListener("resize", () => setWindowWidth(window.innerWidth));
 }
 
+const OUTPUT_SHARE_MIN = 0.2;
+const OUTPUT_SHARE_MAX = 0.8;
 export function clampShare(share: number): number {
-  return Math.max(0.2, Math.min(share, 0.8));
+  return Math.max(OUTPUT_SHARE_MIN, Math.min(share, OUTPUT_SHARE_MAX));
 }
 export function setOutputShare(share: number): void {
   setOutputShareRaw(clampShare(share));
@@ -86,12 +88,24 @@ export function outputMax(): number {
 
 export function resizeOutput(delta: number): void {
   setOutputVisible(true);
+  // Beside the code the results have a share of the width, not a height.
+  if (outputSide() === "right") {
+    const width = globalThis.innerWidth || 1280;
+    setOutputShare(outputShare() + delta / width);
+    return;
+  }
   setOutputHeight(clampOutput(outputHeight() + delta, outputMax()));
 }
 
 /** Flip between a tall output and the default height. */
 export function toggleOutputMaximized(): void {
   setOutputVisible(true);
+  if (outputSide() === "right") {
+    setOutputShare(
+      outputShare() >= OUTPUT_SHARE_MAX - 0.01 ? OUTPUT_SHARE_DEFAULT : OUTPUT_SHARE_MAX,
+    );
+    return;
+  }
   const tall = outputMax();
   setOutputHeight(outputHeight() >= tall - 1 ? OUTPUT_DEFAULT : tall);
 }

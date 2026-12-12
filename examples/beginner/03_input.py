@@ -1,8 +1,8 @@
 # 3. Asking a question
 #
 # input() asks a question and waits for an answer.
-# When you run this, type your answer on the highlighted line in the
-# results, then press Enter.
+# When you run this, the question appears in the results with a box
+# next to it. Type your answer there, then press Enter.
 
 name = input("What is your name? ")
 print(f"Nice to meet you, {name}!")

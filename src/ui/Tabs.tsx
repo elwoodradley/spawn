@@ -3,7 +3,7 @@
  * the close family, middle-click to close. Registers the tab commands while
  * mounted.
  */
-import { createSignal, For, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount } from "solid-js";
 
 import { activeFilePath, closeTab, setActiveFilePath, setTabs, tabs } from "../app/state";
 import { isDirty } from "../editor/documents";
@@ -64,6 +64,19 @@ export default function Tabs() {
     }
   };
 
+  // With more tabs than fit, the strip scrolls. Keep the open file's tab in
+  // sight: a file whose tab cannot be seen looks like it is not open.
+  createEffect(
+    on([activeFilePath, () => tabs().length], () => {
+      queueMicrotask(() => {
+        const active = strip?.querySelector(".sp-tab.is-active");
+        if (active instanceof HTMLElement && typeof active.scrollIntoView === "function") {
+          active.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      });
+    }),
+  );
+
   return (
     <div class="sp-tabs" role="tablist" ref={(el) => (strip = el)}>
       <For each={tabs()}>
@@ -96,6 +109,7 @@ export default function Tabs() {
             <button
               class="sp-tab-close"
               aria-label={`Close ${tab.name}`}
+              title={isDirty(tab.path) ? "Close (it has changes you have not saved)" : "Close"}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();

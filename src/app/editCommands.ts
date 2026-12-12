@@ -12,7 +12,13 @@ import { isViewerPath } from "../viewer/docx";
 import { registerCommands, type Command } from "./commands";
 import { activeFilePath } from "./state";
 
-const hasEditor = () => activeFilePath() !== null;
+// A handout tab (.docx) shows the viewer, but the editor underneath still
+// holds the last code file: Undo there would change a file nobody is looking
+// at, and the next Run would save it.
+const hasEditor = () => {
+  const path = activeFilePath();
+  return path !== null && !isViewerPath(path);
+};
 
 /** Chords CodeMirror binds itself; shown in menus, not registered globally. */
 export const EDITOR_HINTS = {

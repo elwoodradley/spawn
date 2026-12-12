@@ -47,6 +47,19 @@ describe("shape mismatch", () => {
     expect(ex.body[0]).toContain("4 against 5");
   });
 
+  it("numpy 2 matmul: only the two sizes", () => {
+    const ex = run(
+      "ValueError: matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 16 is different from 8)",
+    );
+    expect(ex.id).toBe("shape-mismatch");
+    expect(ex.title).toBe("Matrix multiplication: the inner sizes do not match");
+    expect(ex.body[0]).toContain("8 against 16");
+    expect(ex.facts).toEqual([
+      { label: "Columns of A", value: "8" },
+      { label: "Rows of B", value: "16" },
+    ]);
+  });
+
   it("torch Linear: in_features against the input", () => {
     const ex = run("RuntimeError: mat1 and mat2 shapes cannot be multiplied (32x784 and 512x10)");
     expect(ex.title).toBe("A Linear layer expected 512 input features but got 784");
@@ -149,6 +162,15 @@ describe("device mismatch and conversions", () => {
     ).toBe("mps:0");
   });
 
+  it("Apple GPU: one argument on the wrong device", () => {
+    const ex = run("RuntimeError: Tensor for argument input is on cpu but expected on mps");
+    expect(ex.id).toBe("device-mismatch");
+    expect(ex.facts).toEqual([
+      { label: "The input is on", value: "cpu" },
+      { label: "The layer expected it on", value: "mps" },
+    ]);
+  });
+
   it("input type against weight type", () => {
     const ex = run(
       "RuntimeError: Input type (torch.FloatTensor) and weight type (torch.cuda.FloatTensor) should be the same or input should be a MKLDNN tensor and weight is a dense tensor",
@@ -203,6 +225,25 @@ describe("dtype mismatch", () => {
     expect(
       run("RuntimeError: \"log_softmax_lastdim_kernel_impl\" not implemented for 'Long'").title,
     ).toBe("The inputs are integers, but the model works in floats");
+  });
+
+  it("current torch wordings: Linear input and cross-entropy labels", () => {
+    const long = run(
+      "RuntimeError: mat1 and mat2 must have the same dtype, but got Long and Float",
+    );
+    expect(long.id).toBe("dtype-mismatch");
+    expect(long.title).toBe("The inputs are integers, but the model works in floats");
+    const double = run(
+      "RuntimeError: mat1 and mat2 must have the same dtype, but got Double and Float",
+    );
+    expect(double.title).toBe("The data is 64-bit (Double) but the model is 32-bit (Float)");
+    expect(double.facts).toEqual([
+      { label: "Expected", value: "Float" },
+      { label: "Found", value: "Double" },
+    ]);
+    const labels = run("RuntimeError: expected target dtype to be Long or Byte, but got Float");
+    expect(labels.title).toBe("The class labels are floats, but they must be integers");
+    expect(labels.todo?.[0]).toContain("labels.long()");
   });
 
   it("class probabilities by shape", () => {
@@ -264,5 +305,35 @@ describe("out of memory", () => {
         "RuntimeError: [enforce fail at alloc_cpu.cpp:114] . DefaultCPUAllocator: not enough memory: you tried to allocate 3221225472 bytes.",
       ).facts,
     ).toEqual([{ label: "Tried to allocate", value: "3.00 GiB" }]);
+  });
+});
+
+describe("data", () => {
+  it("a whole column or array where one True or False is needed", () => {
+    const series = run(
+      "ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().",
+    );
+    expect(series.id).toBe("ambiguous-truth");
+    expect(series.title).toBe(
+      "if needs one yes-or-no answer, but this comparison gives one per row",
+    );
+    expect(series.todo?.[0]).toBe("To pick rows use df[df['age'] > 12].");
+    const array = run(
+      "ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()",
+    );
+    expect(array.title).toBe(
+      "if needs one yes-or-no answer, but this comparison gives one per item",
+    );
+    expect(
+      run("RuntimeError: Boolean value of Tensor with more than one value is ambiguous").id,
+    ).toBe("ambiguous-truth");
+  });
+
+  it("empty cells given to a model", () => {
+    const ex = run("ValueError: Input X contains NaN.");
+    expect(ex.id).toBe("has-nan");
+    expect(ex.title).toBe("The data has empty cells, and this model cannot use them");
+    expect(ex.todo?.[0]).toContain("df.isna().sum()");
+    expect(run("ValueError: Input y contains NaN.").id).toBe("has-nan");
   });
 });

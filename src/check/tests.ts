@@ -68,7 +68,11 @@ export function buildTestCommand(input: {
   // tests.py, test_x.py and x_test.py. A bare tests/ folder needs -s.
   const args = ["-m", "unittest", "discover", "-p", "*test*.py"];
   if (input.targets.files.length === 0 && input.targets.hasTestsDir) {
-    args.push("-s", "tests", "-t", ".");
+    // No `-t .`: it makes unittest import the folder as a package, which
+    // fails ("Start directory is not importable") for an ordinary tests/
+    // folder with no __init__.py. Run from the project folder, plain -s
+    // finds the tests and they can still import the code beside them.
+    args.push("-s", "tests");
   }
   return { program: input.python, args, label: `python ${args.join(" ")}`, runner: "unittest" };
 }
@@ -114,7 +118,7 @@ export function testsItem(input: {
     return {
       id: "tests",
       state: "skip",
-      title: "Tests: the project has no tests.py, test_*.py or tests/ folder",
+      title: "Tests: this project has no test files, so there is nothing to run",
     };
   }
   const detail = input.output.trim().length > 0 ? input.output : undefined;
@@ -132,6 +136,18 @@ export function testsItem(input: {
       id: "tests",
       state: "warn",
       title: "Tests were still running after the time limit and were stopped",
+      hint: `Command: ${command.label}`,
+      detail,
+    };
+  }
+  // unittest could not import the tests/ folder at all, so no test ran: the
+  // tests are not wrong, they just need a runner this Python does not have.
+  if (command.runner === "unittest" && /Start directory is not importable/.test(input.output)) {
+    return {
+      id: "tests",
+      state: "warn",
+      title:
+        "The tests could not be started. They are probably written for pytest, which is not installed for this Python.",
       hint: `Command: ${command.label}`,
       detail,
     };

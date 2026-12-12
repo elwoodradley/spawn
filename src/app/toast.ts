@@ -14,11 +14,13 @@ export interface Toast {
 
 export interface ToastOptions {
   kind?: ToastKind;
-  /** Milliseconds before auto-dismiss; croaks stay longer by default. */
+  /** Milliseconds before auto-dismiss; 0 keeps it until it is clicked. */
   timeoutMs?: number;
 }
 
-const DEFAULT_TIMEOUT: Record<ToastKind, number> = { info: 2500, success: 2500, croak: 7000 };
+// An error stays until it is clicked away: seven seconds is not long enough
+// to read "could not save" and understand what to do about it.
+const DEFAULT_TIMEOUT: Record<ToastKind, number> = { info: 2500, success: 2500, croak: 0 };
 const MAX_VISIBLE = 5;
 
 const [toasts, setToasts] = createSignal<readonly Toast[]>([]);

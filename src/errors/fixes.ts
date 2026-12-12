@@ -3,8 +3,8 @@
  * do, and what the matcher needs to know about the run. `installPlan` is
  * pure so the rule "never install into the system Python" is tested.
  *
- * Nothing here runs without a click, and every button's label names the
- * exact command it will run.
+ * Nothing here runs without a click, and every button that runs a command
+ * shows the exact command under it.
  */
 import { createSignal } from "solid-js";
 
@@ -79,6 +79,8 @@ async function currentInstallPlan(packageName: string): Promise<InstallPlan> {
 export interface ResolvedAction {
   label: string;
   title: string;
+  /** The exact command the button runs, shown in small type under it. */
+  command?: string;
   run(): Promise<string>;
 }
 
@@ -97,13 +99,14 @@ async function installAction(
     };
   }
   return {
-    label: `Install ${spec.packageName} · runs ${plan.display}`,
+    label: `Install ${spec.packageName}`,
+    command: plan.display,
     title: `Runs ${plan.display}${plan.cwd ? ` in ${plan.cwd}` : ""}. Output streams into this panel.`,
     run: async () => {
       if (installing()) return "Another install is still running.";
       setInstalling(spec.packageName);
       try {
-        // The label promised this exact command. If the interpreter changed
+        // The card promised this exact command. If the interpreter changed
         // since the card appeared, running it would install somewhere the
         // next run does not look, and running anything else would break the
         // promise; say so instead.

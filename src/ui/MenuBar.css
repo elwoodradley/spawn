@@ -69,6 +69,12 @@
   top: calc(-1 * var(--sp-space-xs));
   left: 100%;
 }
+/* A long submenu (the theme list) scrolls instead of running off the window. */
+.sp-menu--sub,
+.sp-menu--sub > .sp-menu {
+  max-height: 60vh;
+  overflow-y: auto;
+}
 
 .sp-menu__item {
   display: flex;

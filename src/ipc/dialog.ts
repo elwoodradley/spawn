@@ -34,6 +34,20 @@ export async function pickSaveImage(
   });
 }
 
-export function confirm(message: string, title = "SPAWN"): Promise<boolean> {
-  return ask(message, { title, kind: "warning" });
+/**
+ * Ask before something that cannot be undone. `yes` and `no` name the two
+ * buttons after what they do ("Delete" / "Keep"); a bare Yes / No makes the
+ * reader work out which answer is the safe one.
+ */
+export function confirm(
+  message: string,
+  labels: { yes?: string; no?: string } = {},
+  title = "SPAWN",
+): Promise<boolean> {
+  return ask(message, {
+    title,
+    kind: "warning",
+    okLabel: labels.yes,
+    cancelLabel: labels.no,
+  });
 }

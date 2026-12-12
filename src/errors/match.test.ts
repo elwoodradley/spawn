@@ -52,16 +52,19 @@ ZeroDivisionError: division by zero
   it("ModuleNotFoundError: names the package and offers to install it", () => {
     const ex = run("ModuleNotFoundError: No module named 'sklearn'");
     expect(ex.id).toBe("missing-module");
-    expect(ex.title).toBe("sklearn isn't installed in this project's environment");
+    expect(ex.title).toBe("sklearn is not installed yet");
     expect(ex.body[0]).toContain("scikit-learn");
     expect(ex.actions).toEqual([
       { kind: "install", packageName: "scikit-learn", moduleName: "sklearn" },
     ]);
   });
 
-  it("ModuleNotFoundError: a dotted module resolves to its top-level package", () => {
+  it("ModuleNotFoundError: a missing part of an installed package offers no install", () => {
+    // Python names 'cv2.aruco' only when it found cv2 itself, so opencv is
+    // installed already; the old Install button here did nothing, for ever.
     const ex = run("ModuleNotFoundError: No module named 'cv2.aruco'");
-    expect(ex.actions?.[0]).toMatchObject({ packageName: "opencv-python" });
+    expect(ex.title).toContain("cv2");
+    expect(ex.actions ?? []).toEqual([]);
     expect(run("ImportError: No module named yaml").actions?.[0]).toMatchObject({
       packageName: "pyyaml",
     });
@@ -188,7 +191,7 @@ KeyError: 'Age'
 
   it("EOFError from input()", () => {
     const ex = run("EOFError: EOF when reading a line");
-    expect(ex.title).toBe("The program asked for input, but nothing was there");
+    expect(ex.title).toBe("The program asked a question and got no answer");
   });
 
   it("AttributeError: object, module, and a suggestion", () => {
@@ -223,10 +226,10 @@ KeyError: 'Age'
 
   it("TypeError: wrong number of arguments, the forgotten self", () => {
     const ex = run("TypeError: Dog.speak() takes 1 positional argument but 2 were given");
-    expect(ex.title).toBe("Dog.speak() was called with 2 arguments but takes 1");
+    expect(ex.title).toBe("Dog.speak() was given one value more than its def line accepts");
     expect(ex.body[0]).toContain("def speak(self, ...)");
     const few = run("TypeError: area() missing 1 required positional argument: 'width'");
-    expect(few.title).toBe("area() was called without 'width'");
+    expect(few.title).toBe("area() needs a value for width");
   });
 });
 

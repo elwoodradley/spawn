@@ -4,6 +4,7 @@
  * in `spawn/commands.ts`.
  */
 import { openThemePicker } from "../ui/ThemePicker";
+import { desktopDir, documentDir, downloadDir, homeDir } from "@tauri-apps/api/path";
 import { createEffect, on, onCleanup } from "solid-js";
 
 import { beginNewDir, beginNewFile } from "../brood/ops";
@@ -20,6 +21,7 @@ import {
 } from "../ipc";
 import { currentTheme, loadUserThemes, selectTheme, themes, userThemeDir } from "../theme/store";
 import { openPalette } from "../ui/CommandPalette";
+import { isCatchAllFolder } from "./catchAll";
 import { registerCommands, type Command } from "./commands";
 import { showAbout, showShortcuts, showThemeFolder } from "./helpDialogs";
 import {
@@ -48,15 +50,29 @@ async function newFile(): Promise<void> {
   const path = await pickSavePath("untitled.py");
   if (!path) return;
   await writeText(path, "");
-  openBrood(dirName(path));
+  await adoptFolder(dirName(path));
   await openFile(path);
+}
+
+/**
+ * Make a lone file's folder the project, so its neighbours show in Files and
+ * it can have its own environment. Not when that folder is the home folder,
+ * Documents, Desktop or Downloads: a beginner who saves hello.py straight
+ * into Documents has not made all of Documents a Python project, and SPAWN
+ * would otherwise watch, list and search everything in it.
+ */
+async function adoptFolder(dir: string): Promise<void> {
+  const personal = await Promise.all(
+    [homeDir, documentDir, desktopDir, downloadDir].map((find) => find().catch(() => null)),
+  );
+  if (!isCatchAllFolder(dir, personal)) openBrood(dir);
 }
 
 async function openAFile(): Promise<void> {
   const root = brood();
   const path = await pickFile(root ?? undefined);
   if (!path) return;
-  if (!root) openBrood(dirName(path));
+  if (!root) await adoptFolder(dirName(path));
   await openFile(path);
 }
 
@@ -131,10 +147,10 @@ const shellCommands: Command[] = [
     },
   },
   { id: "app.quit", title: "Quit SPAWN", keys: "Mod-Q", run: requestQuit },
-  { id: "palette.open", title: "Command palette", keys: "Mod-Shift-P", run: openPalette },
+  { id: "palette.open", title: "Search all commands", keys: "Mod-Shift-P", run: openPalette },
   {
     id: "view.toggleSidebar",
-    title: "Show or hide the file list",
+    title: "Show or hide Files",
     keys: "Mod-B",
     run: () => setSidebarVisible(!sidebarVisible()),
   },

@@ -59,7 +59,9 @@ export const SettingsSchema = z.object({
   spawn: z
     .object({
       saveBeforeSpawn: z.boolean().default(true),
-      clearOutputOnSpawn: z.boolean().default(false),
+      // On by default: an old error left above a new run reads as the new run
+      // failing too.
+      clearOutputOnSpawn: z.boolean().default(true),
       autoShowRunTab: z.boolean().default(true),
       /** Desktop notification when a spawn ends while SPAWN is not focused. */
       notifyWhenDone: z.boolean().default(true),
