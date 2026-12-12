@@ -1,0 +1,28 @@
+# Maintainer: Stone Toad <https://github.com/elwoodradley>
+#
+# Installs the prebuilt SPAWN from the GitHub release (the .deb, unpacked).
+# Nothing is compiled, so it installs in seconds.
+
+pkgname=spawn-ide-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A small Python editor for people learning Python, data science and machine learning"
+arch=('x86_64')
+url="https://github.com/elwoodradley/spawn"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'python')
+optdepends=('uv: create project environments and install packages in one click'
+            'pyright: suggestions while you type and underlined mistakes')
+provides=('spawn' 'spawn-ide')
+conflicts=('spawn-ide')
+source=("SPAWN_${pkgver}_amd64.deb::$url/releases/download/v$pkgver/SPAWN_${pkgver}_amd64.deb"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/elwoodradley/spawn/v$pkgver/LICENSE")
+noextract=("SPAWN_${pkgver}_amd64.deb")
+# Replace with the output of `updpkgsums` once the release is published.
+sha256sums=('SKIP' 'SKIP')
+
+package() {
+  # A .deb is an ar archive holding data.tar.*, which is the file tree.
+  bsdtar -xOf "SPAWN_${pkgver}_amd64.deb" 'data.tar.*' | bsdtar -xf - -C "$pkgdir"
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SPAWN
+GenericName=Python Editor
+Comment=Write Python and see what it does
+Exec=spawn %F
+Icon=dev.stonetoad.spawn
+Terminal=false
+Categories=Development;IDE;Education;
+MimeType=text/x-python;
+StartupWMClass=spawn
+Keywords=python;editor;ide;learn;beginner;data;ml;

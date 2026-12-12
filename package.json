@@ -1,7 +1,7 @@
 {
   "name": "spawn",
   "version": "0.1.0",
-  "description": "SPAWN: a Python IDE for machine learning work",
+  "description": "SPAWN: a small Python editor for people learning Python, data science and machine learning",
   "type": "module",
   "scripts": {
     "dev": "vite",

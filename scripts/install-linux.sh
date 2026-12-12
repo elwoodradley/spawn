@@ -50,12 +50,12 @@ cat > "$desktop_dir/$app_id.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=SPAWN
-GenericName=Python IDE
-Comment=A Python IDE for machine learning work
+GenericName=Python Editor
+Comment=Write Python and see what it does
 Exec=$bin_dir/spawn %F
 Icon=$app_id
 Terminal=false
-Categories=Development;IDE;
+Categories=Development;IDE;Education;
 MimeType=text/x-python;
 StartupWMClass=spawn
 Keywords=python;ide;ml;torch;jupyter;
