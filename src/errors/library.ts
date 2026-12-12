@@ -12,7 +12,7 @@
 
 import { define } from "./entry";
 import { throughLibrary } from "./frames";
-import { closestModule, packageFor } from "./packages";
+import { closestModule, distance, packageFor } from "./packages";
 import type { Explanation } from "./types";
 
 function quote(name: string): string {
@@ -230,8 +230,14 @@ const undefinedName = define<UndefinedName>({
       };
     }
     const asText = `If ${name} is meant to be text rather than a variable, put it in quotes: "${name}".`;
+    // One letter away from a real name (totl, total) is a slip of the
+    // finger, and talk of quotes would only distract. Further away (Sam,
+    // sum) the suggestion is a guess, and unquoted text is as likely.
+    const slip = suggestion !== null && distance(name, suggestion, 1) <= 1;
     const todo = suggestion
-      ? [`Python suggests ${quote(suggestion)}: probably a typo.`, asText]
+      ? slip
+        ? [`Python suggests ${quote(suggestion)}: probably a typo.`]
+        : [`Python suggests ${quote(suggestion)}: probably a typo.`, asText]
       : [
           "Check the spelling, including capital letters.",
           `Make sure the line that creates ${name} runs before this one, and is not inside a function or an if that did not run.`,

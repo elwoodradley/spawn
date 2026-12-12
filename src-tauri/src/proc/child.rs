@@ -108,6 +108,12 @@ pub fn spawn(request: &SpawnRequest) -> Result<Spawned> {
     for (key, value) in &request.env {
         cmd.env(key, value);
     }
+    if let Some(first) = &request.python_path {
+        cmd.env(
+            "PYTHONPATH",
+            python_path(first, std::env::var_os("PYTHONPATH")),
+        );
+    }
 
     super::kill::prepare(&mut cmd);
 
@@ -118,6 +124,17 @@ pub fn spawn(request: &SpawnRequest) -> Result<Spawned> {
         child,
         stdin: Arc::new(Mutex::new(stdin)),
     })
+}
+
+/// `first`, then whatever PYTHONPATH already held.
+fn python_path(first: &str, existing: Option<std::ffi::OsString>) -> std::ffi::OsString {
+    let mut paths = vec![std::path::PathBuf::from(first)];
+    if let Some(existing) = existing {
+        paths.extend(std::env::split_paths(&existing));
+    }
+    // A folder name containing the separator cannot be joined; fall back to
+    // the one folder SPAWN needs.
+    std::env::join_paths(paths).unwrap_or_else(|_| first.into())
 }
 
 /// Drive the child to completion: forward stdout and stderr, honour a kill
@@ -360,6 +377,20 @@ mod tests {
     }
     fn err(text: &str) -> ProcEvent {
         ProcEvent::Stderr { text: text.into() }
+    }
+
+    #[test]
+    fn python_path_puts_spawns_folder_first_and_keeps_the_rest() {
+        let sep = if cfg!(windows) { ";" } else { ":" };
+        let joined = python_path("/cache/run", Some(format!("/a{sep}/b").into()));
+        assert_eq!(
+            joined,
+            std::ffi::OsString::from(format!("/cache/run{sep}/a{sep}/b"))
+        );
+        assert_eq!(
+            python_path("/cache/run", None),
+            std::ffi::OsString::from("/cache/run")
+        );
     }
 
     #[test]

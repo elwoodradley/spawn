@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::{Mutex, oneshot};
 
 use crate::error::{Error, Result};
@@ -37,6 +37,32 @@ pub struct SpawnRequest {
     /// call `proc_ack` after each batch. See `child::Flow`.
     #[serde(default)]
     pub flow_control: bool,
+    /// A folder to put first on the child's PYTHONPATH (kept ahead of any
+    /// PYTHONPATH SPAWN itself was started with, which is preserved).
+    #[serde(default)]
+    pub python_path: Option<String>,
+}
+
+/// The matplotlib backend that puts `plt.show()` in the results for programs
+/// started with Run. See the file's own header.
+const RUN_BACKEND_SOURCE: &str = include_str!("spawn_run_backend.py");
+
+/// Write the Run helpers where a Python interpreter can import them, and
+/// return that folder (to be passed back as `python_path`).
+#[tauri::command]
+pub fn run_support_dir(app: AppHandle) -> Result<String> {
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|err| Error::Message(format!("no cache dir: {err}")))?
+        .join("run");
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("spawn_run_backend.py");
+    // Rewrite only when the content changed, so the file's mtime stays stable.
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(RUN_BACKEND_SOURCE) {
+        std::fs::write(&path, RUN_BACKEND_SOURCE)?;
+    }
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 /// Handles the registry keeps for a live child.

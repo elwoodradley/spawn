@@ -21,7 +21,17 @@ import { settings, type RunPattern } from "../app/settings";
 import { documentText, saveAllDirty } from "../editor/documents";
 import { activeView } from "../editor/view";
 import { selectedInterpreter } from "../env/store";
-import { baseName, notify, readText, spawnProcess, type ProcEvent, type ProcHandle } from "../ipc";
+import {
+  baseName,
+  notify,
+  readText,
+  runSupportDir,
+  spawnProcess,
+  type ProcEvent,
+  type ProcHandle,
+} from "../ipc";
+import { currentTheme } from "../theme/store";
+import { FigureStream } from "./figures";
 import { MetricsModel } from "./metrics";
 import { recordRun, type RunSnapshot } from "./runHistory";
 import { OutputModel } from "./output";
@@ -72,6 +82,9 @@ const [spawnCommand, setSpawnCommand] = createSignal<SpawnCommand | null>(null);
 const [elapsedMs, setElapsedMs] = createSignal(0);
 const [exitCode, setExitCode] = createSignal<number | null>(null);
 const [outcome, setOutcome] = createSignal<SpawnOutcome>("none");
+/** How many charts the current (or last) run has put in the Output tab. */
+const [chartsShown, setChartsShown] = createSignal(0);
+export { chartsShown };
 /** Bumped when the answer box should take focus (the "answer the program" command). */
 const [stdinFocusTick, setStdinFocusTick] = createSignal(0);
 
@@ -82,6 +95,8 @@ let handle: ProcHandle | null = null;
 let starting = false;
 let stoppedByUser = false;
 let startedAt = 0;
+/** Charts the running program shows, taken out of its stdout. */
+let figures = new FigureStream();
 /** Whether the running program has written anything yet. */
 let printedAnything = false;
 
@@ -134,6 +149,8 @@ async function startRun(path: string): Promise<void> {
 
   stoppedByUser = false;
   printedAnything = false;
+  figures = new FigureStream();
+  setChartsShown(0);
   setSpawnStatus("running");
   startTimer();
 
@@ -142,8 +159,9 @@ async function startRun(path: string): Promise<void> {
     started = await spawnProcess(
       {
         ...command,
-        env: { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+        env: { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", ...(await chartEnv()) },
         flowControl: true,
+        pythonPath: (await chartSupport()) ?? undefined,
       },
       onEvent,
     );
@@ -160,6 +178,30 @@ async function startRun(path: string): Promise<void> {
   if (spawnStatus() !== "running") return;
   handle = started;
   if (stoppedByUser) await kill(started);
+}
+
+/**
+ * Where SPAWN's matplotlib backend lives, or null when it could not be
+ * written (then charts open in their own window, as plain Python does).
+ */
+async function chartSupport(): Promise<string | null> {
+  try {
+    return await runSupportDir();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Make `plt.show()` draw into the results instead of opening a window that
+ * the run then waits on. The colours are the theme's, as in the console.
+ */
+async function chartEnv(): Promise<Record<string, string>> {
+  if ((await chartSupport()) === null) return {};
+  return {
+    MPLBACKEND: "module://spawn_run_backend",
+    SPAWN_PLOT_THEME: JSON.stringify(currentTheme().plot),
+  };
 }
 
 export async function stopSpawn(): Promise<void> {
@@ -229,6 +271,18 @@ function onEvent(event: ProcEvent, ack: () => void): void {
     case "started":
       break;
     case "stdout":
+      printedAnything = true;
+      for (const piece of figures.push(event.text)) {
+        if ("figure" in piece) {
+          output.appendRich(piece.figure, 0);
+          setChartsShown((n) => n + 1);
+        } else {
+          output.append("stdout", piece.text);
+          metrics.feed(piece.text);
+        }
+      }
+      output.whenFlushed(ack);
+      break;
     case "stderr":
       printedAnything = true;
       output.append(event.kind, event.text);
@@ -248,6 +302,8 @@ function onEvent(event: ProcEvent, ack: () => void): void {
 
 function finish(code: number | null, signal: number | null, failure?: string): void {
   stopTimer();
+  const rest = figures.end();
+  if (rest) output.append("stdout", rest);
   metrics.flush();
   handle = null;
   setSpawnStatus("idle");

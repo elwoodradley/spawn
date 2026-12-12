@@ -6,10 +6,11 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createSignal } from "solid-js";
 
-import { dirtyPaths } from "../editor/documents";
+import { dirtyPaths, saveAllDirty } from "../editor/documents";
 import { spawnStatus } from "../spawn/controller";
-import { confirm, isDirectory } from "../ipc";
+import { askToSave, confirm, isDirectory } from "../ipc";
 import { openBrood, openFile, setLastCroak } from "./state";
+import { croakToast } from "./toast";
 
 const [dropHover, setDropHover] = createSignal(false);
 export { dropHover };
@@ -18,11 +19,25 @@ export { dropHover };
 export async function requestQuit(): Promise<void> {
   const dirty = dirtyPaths().size;
   if (dirty > 0) {
-    const ok = await confirm(
-      `${dirty} file${dirty === 1 ? " has" : "s have"} changes you have not saved. Quit and lose them?`,
-      { yes: "Quit without saving", no: "Go back" },
+    const choice = await askToSave(
+      `${dirty} file${dirty === 1 ? " has" : "s have"} changes you have not saved.`,
+      {
+        save: dirty === 1 ? "Save and quit" : "Save all and quit",
+        discard: "Quit without saving",
+        cancel: "Go back",
+      },
     );
-    if (!ok) return;
+    if (choice === "cancel") return;
+    if (choice === "save") {
+      try {
+        await saveAllDirty();
+      } catch (err) {
+        croakToast(
+          `Could not save everything, so SPAWN stayed open. Details: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+    }
   }
   // Quitting ends whatever is running; hours of training should not go
   // because of a stray Cmd+Q.

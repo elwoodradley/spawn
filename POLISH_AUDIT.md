@@ -6,85 +6,57 @@ The question behind every entry: does this make it easier for someone writing
 their first Python program, or taking their first steps in data science, to
 keep going instead of giving up?
 
-## Summary (end of the first session, 2026-12-11)
+## Summary (2026-12-11, after the 0.1 pass)
 
-Of 93 entries: 10 fixed and seen working in the app, 49 fixed with tests but
-not yet exercised by hand, 6 partly fixed, 28 open. Tests went from 593 to
-739 and all pass, with lint, type checks, `cargo clippy` and `cargo test`
-clean. The console's own test file passes on Python 3.9, 3.12 and 3.14.
-Everything is on the branch `polish-pass`; nothing is pushed or merged.
+Of 93 entries: 15 fixed and seen working in the app, 47 fixed with tests
+but not exercised by hand, 5 partly fixed, 26 open. Tests went from 593 to
+753 and all pass, with lint, type checks, `cargo clippy` and `cargo test`
+clean. The first pass was merged as pull request 5; the 0.1 pass is on the
+branch `run-charts`.
 
-The fixes were committed in thirteen groups by area, not one commit per entry
-as planned: several entries changed the same files, and splitting them by
-hand risked commits that did not build. Each commit message lists its
-entries.
+### What the 0.1 pass added
 
-### What was fixed
-
-- **A runaway program no longer freezes SPAWN** (1). Output is paced to what
-  the screen can draw, so `while True: print()` slows itself down and Stop
-  works. A 200,000-line program finishes in about 16 s.
-- **The editor no longer writes bugs or moves the cursor** (2, 3). Enter does
-  not turn `break` into `breakpoint`; Save and Run leave the cursor alone.
-- **Run always ends and always explains itself** (5, 13, 14, 15, 16, 17, 59).
-  No stuck "running"; the Output tab comes back for a question or an error;
-  the answer box takes the keyboard when a question appears and gives it back
-  to the code afterwards; "Your program ran without printing anything".
-- **A visible Clear button** in the results header (11).
-- **Work is harder to lose** (6, 7, 9, 10, 32 step 1). Undo cannot change a
-  hidden file; library files are not opened from tracebacks; Delete says it
-  is permanent; autosave failures are reported; Quit asks when a program is
-  running.
-- **The console keeps its variables** (8, 45, 53). One interrupt per press;
-  a syntax error in a cell points at the right line.
-- **Error cards** (20, 26 to 31). About twenty new cards, regexes checked
-  against real output from Python 3.9 to 3.14, and plainer wording.
-- **Check** (23, 65). No red for files the program creates or guards.
-- **Wording and small polish** (22, 25, 33, 34, 38, 41, 48, 50, 51, 60 to 63,
-  67, 68, 73, 75, 76, 77, 79, 83). Plain status bar and settings labels, one
-  name per thing (Results, Output, Metrics, Files), tabs kept in view.
-- **Documentation** (93). README and guide match the app.
+- **Charts in the results under Run** (12). `plt.show()` no longer opens a
+  separate window. Seen in the app on macOS; the backend was also run on
+  Omarchy with Python 3.14, and with matplotlib 3.5, 3.8 and 3.11.
+- **Save as, and a Save choice when closing or quitting** (32, 47). The
+  three-button prompt was seen working; Save as is tested but was not
+  clicked through.
+- **The seven decisions** recorded below, including environment set-up
+  without uv (18, 19), both seen working.
+- **Examples 1 to 9 and Check** were run by hand in the app.
+- **Arch package recipes** in `packaging/aur`. The source recipe was built
+  on Omarchy from a tarball of this branch.
 
 ### Still not right
 
-- **Memory during a flood.** The app stays responsive, but the web view still
-  held about 1.7 GB while a program printed for ever. It no longer grows
-  without limit. A windowed output list would fix it (86).
-- **Charts under Run** (12) still open in a separate Python window.
-- **Dialogs** (49): shortcuts no longer fire behind them, but Escape can
-  still stop working and focus is not returned on close.
-- **Save / Don't save / Cancel** (32 step 2) is not done; prompts still only
-  offer to discard or go back.
+- **Memory during a flood.** The app stays responsive, but the web view held
+  about 1.7 GB while a program printed for ever (86).
+- **Not clicked through by hand:** the ☰ menu, Settings, Save as, the
+  console's tables and charts, compare runs, light themes. The menu closes
+  when the window loses focus, which every screenshot tool causes.
+- **Omarchy:** the build installs and starts, and charts work from its
+  Python, but nothing was clicked there in this pass.
+- **Windows:** never run by hand.
+- **A file opened from outside the project** still runs with the project's
+  Python (36), and double-clicking a `.py` file does nothing while SPAWN is
+  already running (37).
+- **Dialogs** (49): Escape can still stop working and focus is not returned.
 - **Wording** (66): file-open errors, the Word viewer's raw errors and run
   comparison percentages are unchanged.
-- **The "›" rail** beside the editor (70) is still there.
 
-### What remains, in order
+### What is left before calling it 0.1
 
-1. Entries 12, 36, 37: the first hour of a data-science beginner.
-2. The environment picker should close once the environment is made, and its
-   badges and warning still use terms a beginner does not know (58).
-3. Entries 40, 43, 47: pasted tabs, non-Python files, Save as.
-4. Entries 35, 39, 42, 44, 46, 52, 54 to 58.
-5. Tiers 4 to 6.
+1. Tag `v0.1.0`, let the Release workflow build the bundles, and publish the
+   draft release. This is the owner's step.
+2. Fill in the checksums and push the two AUR packages (needs an AUR
+   account). See `packaging/aur/README.md`.
+3. Half an hour on Omarchy clicking through the menu, Settings and one
+   chart script.
 
-### Could not verify
+### After 0.1
 
-See the section at the end. In short: nothing on Windows or Linux in this
-pass; the ☰ menu, Settings, Check, the examples and the console's tables and
-charts were not exercised by hand, because the app could only be driven in
-the background.
-
-### The three things to do next
-
-1. **Charts inside the results when you press Run** (12). It is the first
-   thing a data-science beginner does, and today it looks like a hang.
-2. **Make setting up a project work without uv and without knowing what an
-   environment is** (18, 19, 58): one button, plain words, `python -m venv`
-   as the fallback, conda Pythons found.
-3. **A hands-on pass on Omarchy**, using the app in the foreground, to turn
-   the 43 "fixed, not exercised by hand" entries into verified ones and to
-   cover the menus, Settings and Check.
+Entries 36, 37, 40, 43, 86, then tiers 4 to 6, then step-through.
 
 ## How this was done
 
@@ -180,7 +152,7 @@ print("still going")`: after 30 s the web view held 6.3 GB, the timer stuck
 - [x] **11. The Clear button is hidden in the "⋯" menu** (seen; owner request).
       Where: `src/output/OutputPanel.tsx:163-171`. Fix: a visible Clear button in
       the results header. Size S.
-- [ ] **12. Run on a chart script opens a separate Python window and looks
+- [x] **12. Run on a chart script opens a separate Python window and looks
       stuck** (seen). `plt.show()` under Run opens "python — Figure 1" on top of
       other apps and the run waits until it is closed. Inline charts only work in
       the Interactive Console. Why: the first thing a data-science beginner does.
@@ -221,10 +193,10 @@ print("still going")`: after 30 s the web view held 6.3 GB, the timer stuck
       (seen). With more tabs than fit, the open file's tab is invisible. Where:
       `src/ui/Tabs.tsx`, `src/ui/TopBar.css`. Fix: scroll the active tab into
       view; fade at the clipped edge. Size S.
-- [~] **23. Check goes red for files the program creates or guards**
-  (reproduced). `open("scores.txt","w")` then read; `try/except
+- [x] **23. Check goes red for files the program creates or guards**
+      (reproduced). `open("scores.txt","w")` then read; `try/except
 FileNotFoundError`; `os.path.exists`. Where: `src/check/paths.ts:58-64`,
-  `src/check/pathScan.ts:209-291`. Size M.
+      `src/check/pathScan.ts:209-291`. Size M.
 - [~] **24. Check's Tests item goes red when pytest is missing** (reproduced).
   `-t .` breaks unittest discovery for a normal `tests/` folder. Where:
   `src/check/tests.ts:69-72`. Size S.
@@ -264,10 +236,10 @@ index`); `int('12.5')`; EOF card says "stdin row"; `name = Sam` only says
 - [x] **31. The Install button is one long yellow line of command text**
       (seen). Where: `src/errors/fixes.ts:100`. Fix: "Install pandas" on the
       button, the command in small text under it. Size S.
-- [p] **32. Unsaved-changes prompts only offer to throw work away; Quit does
-  not ask while a program runs** (read). Where: `src/app/state.ts:106-112`,
-  `src/app/window.ts:17-34`. Fix, step 1: clear wording and button names, ask
-  when a program is running. Step 2 (M): Save / Don't save / Cancel. Size S+M.
+- [x] **32. Unsaved-changes prompts only offer to throw work away; Quit does
+      not ask while a program runs** (read). Where: `src/app/state.ts:106-112`,
+      `src/app/window.ts:17-34`. Fix, step 1: clear wording and button names, ask
+      when a program is running. Step 2 (M): Save / Don't save / Cancel. Size S+M.
 - [~] **33. Error toasts vanish after 7 s and show raw system errors** (read).
   Where: `src/app/toast.ts:21`, `src/app/commands.ts:56`, `src/app/state.ts:81`,
   `src/editor/documents.ts:68, 243`. Size S.
@@ -275,9 +247,9 @@ index`); `int('12.5')`; EOF card says "stdin row"; `name = Sam` only says
   enabled on the start page and does nothing; on a non-`.py` file it is
   disabled with the tooltip "Run this file". Where: `src/ui/TopBar.tsx:103-107`.
   Size S.
-- [~] **35. Opening a project keeps the previous project's tabs** (seen).
-  Seventeen tabs from one folder showed inside another. Where:
-  `src/app/state.ts:48-51`. Size S.
+- [x] **35. Opening a project keeps the previous project's tabs** (seen).
+      Seventeen tabs from one folder showed inside another. Where:
+      `src/app/state.ts:48-51`. Size S.
 - [ ] **36. A file opened from another folder runs with the old project's
       Python** (seen). `first_model.py` beside its own `.venv` reported "pandas
       isn't installed". Where: `src/app/window.ts`, `src/env/store.ts`. Size M.
@@ -312,8 +284,8 @@ index`); `int('12.5')`; EOF card says "stdin row"; `name = Sam` only says
   `.spawn/project.json` is refused. Where:
   `src-tauri/capabilities/default.json:27-37`. Needs the owner's nod: it
   changes what the file permission covers. Size S.
-- [ ] **47. No "Save as"** (read). A file whose folder vanished can never be
-      saved. Where: `src/app/appCommands.ts:112-121`. Size M.
+- [~] **47. No "Save as"** (read). A file whose folder vanished can never be
+  saved. Where: `src/app/appCommands.ts:112-121`. Size M.
 - [~] **48. The Theme submenu runs off the bottom of the window** (read).
   About eleven themes and "Reload themes" are unreachable at the default
   size. Where: `src/app/appMenus.ts:39-57`, `src/ui/MenuBar.css:67-71`. Size S.
@@ -381,10 +353,10 @@ Val Loss: 0.61`, `Epoch [1/10], Step [100/600]`, `Accuracy: 92.5%`. Where:
 - [ ] **64. Code-help messages name pyright and uv with no explanation**
       (read). Where: `src/lsp/MissingBanner.tsx:26-35`, `src/lsp/server.ts:81,
 136`. Size S.
-- [~] **65. Check panel uses a second, weaker vocabulary** (reproduced).
-  NameError hint blames the console for a typo; "Still running after 0
-  minutes". Where: `src/check/freshRun.ts:15-131`. Fix: reuse the error
-  cards' titles. Size S.
+- [x] **65. Check panel uses a second, weaker vocabulary** (reproduced).
+      NameError hint blames the console for a typo; "Still running after 0
+      minutes". Where: `src/check/freshRun.ts:15-131`. Fix: reuse the error
+      cards' titles. Size S.
 - [p] **66. Other strings** (read): file-open errors ("binary file", "not
   UTF-8"); Word viewer raw converter errors; nudges that say what but not
   what to do; run comparison "improved 50%"; "eta", "it/s"; About says "A

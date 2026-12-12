@@ -27,7 +27,9 @@ export interface RunOptions {
 }
 
 const DEFAULT_MAX_CHARS = 200_000;
-const PY_ENV = { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" };
+// Agg draws without a window: under Check a plt.show() must not open one and
+// leave the check waiting for somebody to close it.
+const PY_ENV = { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", MPLBACKEND: "Agg" };
 
 export function runToCompletion(request: SpawnRequest, options: RunOptions): Promise<RunResult> {
   const spawn = options.spawn ?? spawnProcess;

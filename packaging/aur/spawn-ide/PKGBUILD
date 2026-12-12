@@ -1,0 +1,43 @@
+# Maintainer: Stone Toad <https://github.com/elwoodradley>
+#
+# Builds SPAWN from the tagged source. Takes several minutes and needs Rust
+# and Node; `spawn-ide-bin` installs the prebuilt release instead.
+
+pkgname=spawn-ide
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A small Python editor for people learning Python, data science and machine learning"
+arch=('x86_64' 'aarch64')
+url="https://github.com/elwoodradley/spawn"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'python')
+makedepends=('rust' 'nodejs' 'npm')
+optdepends=('uv: create project environments and install packages in one click'
+            'pyright: suggestions while you type and underlined mistakes')
+provides=('spawn')
+conflicts=('spawn-ide-bin')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# Replace with the output of `updpkgsums` once the tag exists.
+sha256sums=('SKIP')
+
+build() {
+  cd "spawn-$pkgver"
+  npm ci --no-audit --no-fund
+  npm run tauri build -- --no-bundle
+}
+
+package() {
+  cd "spawn-$pkgver"
+  install -Dm755 src-tauri/target/release/spawn "$pkgdir/usr/bin/spawn"
+  install -Dm644 packaging/dev.stonetoad.spawn.desktop \
+    "$pkgdir/usr/share/applications/dev.stonetoad.spawn.desktop"
+  install -Dm644 src-tauri/icons/32x32.png \
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/dev.stonetoad.spawn.png"
+  install -Dm644 src-tauri/icons/128x128.png \
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/dev.stonetoad.spawn.png"
+  install -Dm644 src-tauri/icons/128x128@2x.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/dev.stonetoad.spawn.png"
+  install -Dm644 src-tauri/icons/icon.png \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/dev.stonetoad.spawn.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

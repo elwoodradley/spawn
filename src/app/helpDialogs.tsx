@@ -64,7 +64,10 @@ export function showAbout(): void {
         <p>
           <strong>SPAWN {pkg.version}</strong>
         </p>
-        <p>A Python IDE for machine learning work. Open source, MIT licensed.</p>
+        <p>
+          A place to write Python and see what it does, made for people who are learning. Open
+          source, MIT licensed.
+        </p>
         <p>
           Source, issues and docs: <code>{REPO_URL}</code>
         </p>

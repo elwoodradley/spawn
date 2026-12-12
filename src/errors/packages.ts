@@ -212,7 +212,7 @@ export function isRealModule(name: string): boolean {
 }
 
 /** Edit distance, stopping early once it is certain to exceed `max`. */
-function distance(a: string, b: string, max: number): number {
+export function distance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {

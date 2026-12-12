@@ -51,7 +51,7 @@
     "license": "MIT",
     "category": "DeveloperTool",
     "shortDescription": "A small Python IDE for students learning Python, data science and ML",
-    "longDescription": "SPAWN runs your Python inside the IDE, with output, tracebacks and input() in a panel under the editor. An Interactive Console keeps your data loaded between runs, a Metrics tab charts training as it prints, and plain-language checks point out common mistakes before you submit. No AI features: you write the code, SPAWN makes what it does visible.",
+    "longDescription": "SPAWN runs your Python inside the editor: what it prints, its errors, its questions and its charts appear in a results panel beside the code. An Interactive Console keeps your data loaded between runs, a Metrics tab charts training as it prints, and plain-language checks point out common mistakes before you submit. No AI features: you write the code, SPAWN makes what it does visible.",
     "linux": {
       "deb": {
         "section": "devel"

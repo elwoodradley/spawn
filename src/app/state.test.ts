@@ -39,15 +39,15 @@ describe("closing a project", () => {
 });
 
 describe("switching to another project", () => {
-  it("closes the saved tabs of the project left behind", () => {
+  it("closes saved tabs that are not part of the new project", () => {
     openBrood("/home/me/course");
     setTabs([
       { path: "/home/me/course/a.py", name: "a.py" },
       { path: "/tmp/loose.py", name: "loose.py" },
+      { path: "/home/me/other/b.py", name: "b.py" },
     ]);
     openBrood("/home/me/other");
-    // The old project's file goes; a file from neither project stays.
-    expect(tabs().map((t) => t.path)).toEqual(["/tmp/loose.py"]);
+    expect(tabs().map((t) => t.path)).toEqual(["/home/me/other/b.py"]);
     setTabs([]);
   });
 
@@ -60,11 +60,10 @@ describe("switching to another project", () => {
   });
 
   it("never closes a tab with unsaved changes, or one inside the new project", () => {
-    expect(leftBehind("/p/old/a.py", "/p/old", "/p/new", true)).toBe(false);
-    expect(leftBehind("/p/old/a.py", "/p/old", "/p/new", false)).toBe(true);
-    // Opening a subfolder of the current project keeps the files inside it.
-    expect(leftBehind("/p/old/sub/a.py", "/p/old", "/p/old/sub", false)).toBe(false);
+    expect(leftBehind("/p/old/a.py", "/p/new", true)).toBe(false);
+    expect(leftBehind("/p/old/a.py", "/p/new", false)).toBe(true);
+    expect(leftBehind("/p/new/sub/a.py", "/p/new", false)).toBe(false);
     // A sibling whose name merely starts the same is a different folder.
-    expect(leftBehind("/p/old2/a.py", "/p/old", "/p/new", false)).toBe(false);
+    expect(leftBehind("/p/new2/a.py", "/p/new", false)).toBe(true);
   });
 });

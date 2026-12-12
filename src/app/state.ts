@@ -9,8 +9,15 @@
  */
 import { createSignal, type Accessor } from "solid-js";
 
-import { closeDocument, isDirty, openDocument, renameDocument, reveal } from "../editor/documents";
-import { baseName, confirm, pathExists } from "../ipc";
+import {
+  closeDocument,
+  isDirty,
+  openDocument,
+  renameDocument,
+  reveal,
+  saveDocument,
+} from "../editor/documents";
+import { askToSave, baseName, pathExists } from "../ipc";
 import { isViewerPath } from "../viewer/docx";
 import { croakToast } from "./toast";
 import { addRecentBrood, addRecentFile, forgetRecent } from "./recent";
@@ -49,25 +56,20 @@ export function openBrood(path: string): void {
   const previous = brood();
   setBrood(path);
   addRecentBrood(path);
-  // A different project: its tabs do not belong in this one. They would run
-  // with this project's Python and make it look like the two are one. Tabs
-  // with unsaved changes stay, so nothing typed is lost; so does anything
-  // that lives inside the new project.
+  // A different project: tabs from anywhere else do not belong in this one.
+  // They would run with this project's Python and make it look like one
+  // project. Tabs with unsaved changes stay, so nothing typed is lost; so
+  // does anything that lives inside the new project.
   if (previous === null || previous === path) return;
-  for (const tab of tabs().filter((t) => leftBehind(t.path, previous, path, isDirty(t.path)))) {
+  for (const tab of tabs().filter((t) => leftBehind(t.path, path, isDirty(t.path)))) {
     dropTab(tab.path);
   }
 }
 
-/** Should a tab close when the project changes from `previous` to `next`? */
-export function leftBehind(
-  file: string,
-  previous: string,
-  next: string,
-  unsaved: boolean,
-): boolean {
-  const inside = (root: string) => file.startsWith(`${root}/`) || file.startsWith(`${root}\\`);
-  return !unsaved && inside(previous) && !inside(next);
+/** Should a tab close when the project changes to `next`? */
+export function leftBehind(file: string, next: string, unsaved: boolean): boolean {
+  const inside = file.startsWith(`${next}/`) || file.startsWith(`${next}\\`);
+  return !unsaved && !inside;
 }
 
 /**
@@ -125,11 +127,23 @@ function dropTab(path: string): void {
 
 export const closeTab = async (path: string): Promise<void> => {
   if (isDirty(path)) {
-    const ok = await confirm(
-      `${baseName(path)} has changes you have not saved. Close it and lose them?`,
-      { yes: "Close without saving", no: "Keep open" },
-    );
-    if (!ok) return;
+    const choice = await askToSave(`${baseName(path)} has changes you have not saved.`, {
+      save: "Save",
+      discard: "Close without saving",
+      cancel: "Keep open",
+    });
+    if (choice === "cancel") return;
+    if (choice === "save") {
+      try {
+        await saveDocument(path);
+      } catch (err) {
+        // Not saved, so not closed: the changes are still in the tab.
+        croakToast(
+          `Could not save ${baseName(path)}, so it was left open. Details: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+    }
   }
   dropTab(path);
 };
