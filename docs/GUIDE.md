@@ -597,8 +597,8 @@ inside the app.
 | Ctrl+Q       | Quit (asks if anything is unsaved or a program is still running)  |
 | F2 / Delete  | In Files: rename / delete the selected entry (delete is for good) |
 
-Print is in ☰ › File (no key). The Close and Quit prompts have named buttons:
-"Close without saving" or "Keep open", and "Quit without saving" or "Go
+Print is in ☰ › File (no key). The Close and Quit prompts offer three choices: "Save", "Close without
+saving" or "Keep open", and "Save and quit", "Quit without saving" or "Go
 back". "Save as…" is Ctrl+Shift+S.
 
 ### Running
