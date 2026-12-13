@@ -10,7 +10,7 @@
 import { createSignal } from "solid-js";
 
 import { brood } from "../app/state";
-import { chooseInterpreter } from "./choose";
+import { chooseInterpreter, fallbackInterpreter, usableSaved } from "./choose";
 import {
   discoverInterpreters,
   getSetting,
@@ -21,6 +21,7 @@ import {
   setSetting,
   sysMemory,
   uvPath,
+  which,
   type Candidate,
   type CandidateSource,
   type MemoryInfo,
@@ -89,13 +90,22 @@ export function selectedCandidate(): Candidate | null {
   return candidates().find((c) => c.path === path) ?? null;
 }
 
+/** Counts refreshes, so an answer that arrives late can be told apart. */
+let refreshCount = 0;
+
 export async function refreshInterpreters(root: string | null): Promise<void> {
+  const mine = ++refreshCount;
   setRefreshing(true);
   setEnvError(null);
   try {
     const [found, uv] = await Promise.all([discoverInterpreters(root), uvPath()]);
+    const saved = usableSaved(await getSetting<string | null>(settingKey(root), null));
+    // At start-up this runs twice: once with no project, then for the
+    // restored project. Whichever finished last used to win, and when that
+    // was the no-project answer it wiped the project's .venv and the saved
+    // choice. Only the latest request may apply its answer.
+    if (mine !== refreshCount) return;
     setUvAvailable(uv);
-    const saved = await getSetting<string | null>(settingKey(root), null);
     // A remembered interpreter SPAWN would not discover (browsed to by the
     // user) stays available as long as it still exists.
     const list = [...found];
@@ -106,10 +116,35 @@ export async function refreshInterpreters(root: string | null): Promise<void> {
     const choice = chooseInterpreter(list, saved);
     await selectInterpreter(choice.path, false);
   } catch (err) {
-    setEnvError(describe(err));
+    if (mine === refreshCount) setEnvError(describe(err));
   } finally {
-    setRefreshing(false);
+    if (mine === refreshCount) setRefreshing(false);
   }
+}
+
+/**
+ * The Python to start a run with. Normally the selected one. If that file is
+ * not there any more (an environment was deleted, a saved path is stale),
+ * fall back to the project's own environment, then to python3 on PATH, and
+ * report the switch so the run does not fail on a path nobody can see.
+ */
+export async function runnableInterpreter(): Promise<{
+  path: string | null;
+  note: string | null;
+}> {
+  const selected = selectedInterpreter();
+  if (!selected) return { path: null, note: null };
+  if (await pathExists(selected).catch(() => true)) return { path: selected, note: null };
+  const onPath = await Promise.all(
+    [which("python3"), which("python")].map((p) => p.catch(() => null)),
+  );
+  const fallback = fallbackInterpreter(selected, candidates(), onPath);
+  if (!fallback) return { path: selected, note: null };
+  await selectInterpreter(fallback, false);
+  return {
+    path: fallback,
+    note: `The selected Python (${selected}) could not be found, so this run uses ${fallback} instead. Click the Python version at the bottom right to choose another.`,
+  };
 }
 
 /** Let the user point at any interpreter, e.g. a venv outside the brood. */

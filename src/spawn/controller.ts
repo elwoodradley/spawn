@@ -20,7 +20,7 @@ import { resolveWorkingDirectory } from "../app/project";
 import { settings, type RunPattern } from "../app/settings";
 import { documentText, saveAllDirty } from "../editor/documents";
 import { activeView } from "../editor/view";
-import { selectedInterpreter } from "../env/store";
+import { runnableInterpreter } from "../env/store";
 import {
   baseName,
   notify,
@@ -127,7 +127,7 @@ async function startRun(path: string): Promise<void> {
   if (settings().spawn.saveBeforeSpawn) await saveAllDirty();
   if (settings().spawn.clearOutputOnSpawn) output.clear();
 
-  const program = selectedInterpreter();
+  const { path: program, note } = await runnableInterpreter();
   if (!program) {
     output.append(
       "croak",
@@ -146,6 +146,7 @@ async function startRun(path: string): Promise<void> {
   // The full command and folder are in the header's tooltip for whoever
   // needs them; the first line of a run only has to say that it started.
   output.system(`Running ${baseName(path)}`);
+  if (note) output.system(note, "warn");
 
   stoppedByUser = false;
   printedAnything = false;
