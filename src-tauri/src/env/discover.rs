@@ -54,14 +54,17 @@ pub async fn discover(project: Option<&str>) -> Vec<Candidate> {
         if Path::new(root).join("pyproject.toml").is_file()
             && let Some(python) = uv_find(root).await
         {
+            // uv ran in the project, so a shortened path is relative to it.
+            let python = absolute(&python, Path::new(root));
             push(&mut found, python, CandidateSource::Uv, None);
         }
     }
 
     let uv_dir = uv_python_dir().await;
     for listed in uv_list().await {
-        let source = classify(Path::new(&listed.path), uv_dir.as_deref());
-        push(&mut found, listed.path, source, listed.version);
+        let path = absolute(&listed.path, &neutral_dir());
+        let source = classify(Path::new(&path), uv_dir.as_deref());
+        push(&mut found, path, source, listed.version);
     }
 
     for python in homebrew_pythons() {
@@ -99,14 +102,48 @@ pub async fn discover(project: Option<&str>) -> Vec<Candidate> {
     found
 }
 
+/// Where uv is run when no project is involved. uv shortens any path under
+/// the folder it runs in ("~/.local/bin/python3.14" becomes
+/// ".local/bin/python3.14" when run from the home folder, which is where a
+/// launcher starts SPAWN). A program started in another folder cannot find
+/// such a path, so uv is run from a folder no Python lives under.
+fn neutral_dir() -> PathBuf {
+    std::env::temp_dir()
+}
+
+/// `path` as an absolute path: itself when it already is one, otherwise
+/// joined onto `base`, the folder the tool that printed it was run in. A
+/// leading `~` is the home folder.
+pub fn absolute(path: &str, base: &Path) -> String {
+    let given = Path::new(path);
+    if given.is_absolute() {
+        return path.to_owned();
+    }
+    if let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"))
+        && let Some(home) = home_dir()
+    {
+        return home.join(rest).to_string_lossy().into_owned();
+    }
+    let rest = path
+        .strip_prefix("./")
+        .or_else(|| path.strip_prefix(".\\"))
+        .unwrap_or(path);
+    base.join(rest).to_string_lossy().into_owned()
+}
+
 /// Keep the first occurrence of each real file; later duplicates only fill in
-/// a missing version.
+/// a missing version. Every path kept is absolute: a relative one would be
+/// looked up from whatever folder a program is later started in.
 fn push(
     found: &mut Vec<Candidate>,
     path: String,
     source: CandidateSource,
     version: Option<String>,
 ) {
+    let path = match std::env::current_dir() {
+        Ok(here) => absolute(&path, &here),
+        Err(_) => path,
+    };
     let real = canonical(&path);
     if let Some(existing) = found.iter_mut().find(|c| canonical(&c.path) == real) {
         if existing.version.is_none() {
@@ -273,9 +310,10 @@ async fn uv(args: &[&str], cwd: Option<&str>) -> Option<String> {
     let uv = find_on_path("uv")?;
     let mut cmd = Command::new(uv);
     cmd.args(args);
-    if let Some(dir) = cwd {
-        cmd.current_dir(dir);
-    }
+    match cwd {
+        Some(dir) => cmd.current_dir(dir),
+        None => cmd.current_dir(neutral_dir()),
+    };
     let output = quiet(&mut cmd).output().await.ok()?;
     if !output.status.success() {
         return None;
@@ -383,6 +421,43 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert_eq!(list[1].version.as_deref(), Some("3.13.2"));
         assert!(parse_uv_list("not json").is_empty());
+    }
+
+    #[test]
+    fn makes_shortened_paths_absolute() {
+        let home = Path::new("/home/me");
+        // What uv prints when it is run from the home folder.
+        assert_eq!(
+            absolute(".local/bin/python3.14", home),
+            "/home/me/.local/bin/python3.14"
+        );
+        assert_eq!(
+            absolute("./.venv/bin/python", Path::new("/p")),
+            "/p/.venv/bin/python"
+        );
+        // Already absolute: untouched, whatever the base.
+        assert_eq!(absolute("/usr/bin/python3", home), "/usr/bin/python3");
+    }
+
+    #[test]
+    fn a_tilde_is_the_home_folder() {
+        let Some(home) = home_dir() else { return };
+        assert_eq!(
+            absolute("~/.local/bin/python3", Path::new("/elsewhere")),
+            home.join(".local/bin/python3").to_string_lossy()
+        );
+    }
+
+    #[test]
+    fn never_keeps_a_relative_path() {
+        let mut found = Vec::new();
+        push(
+            &mut found,
+            ".local/bin/python3.14".into(),
+            CandidateSource::UvManaged,
+            None,
+        );
+        assert!(Path::new(&found[0].path).is_absolute());
     }
 
     #[test]

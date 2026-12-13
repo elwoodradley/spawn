@@ -52,7 +52,10 @@ vi.mock("../editor/documents", () => ({
   documentText: () => null,
   saveAllDirty: () => new Promise((resolve) => setTimeout(resolve, 5)),
 }));
-vi.mock("../env/store", () => ({ selectedInterpreter: () => "/venv/bin/python" }));
+const pythonNote: { value: string | null } = { value: null };
+vi.mock("../env/store", () => ({
+  runnableInterpreter: () => Promise.resolve({ path: "/venv/bin/python", note: pythonNote.value }),
+}));
 vi.mock("../app/project", () => ({ resolveWorkingDirectory: () => "/proj" }));
 vi.mock("./runHistory", () => ({ recordRun: vi.fn() }));
 vi.mock("../theme/store", () => ({
@@ -198,5 +201,15 @@ describe("run controller", () => {
     expect(rows[at - 1]).toBe("before");
     expect(rows[at + 1]).toBe("after");
     expect(rows.join("\n")).not.toContain("sp-chart");
+  });
+
+  it("says so when it had to use a different Python than the one selected", async () => {
+    output.clear();
+    pythonNote.value =
+      "The selected Python (/gone/python) could not be found, so this run uses /venv/bin/python instead.";
+    const child = await started();
+    pythonNote.value = null;
+    child.emit({ kind: "exit", code: 0, signal: null });
+    expect(shown().some((line) => line.includes("could not be found"))).toBe(true);
   });
 });
