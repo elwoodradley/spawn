@@ -18,8 +18,8 @@ conflicts=('spawn-ide')
 source=("SPAWN_${pkgver}_amd64.deb::$url/releases/download/v$pkgver/SPAWN_${pkgver}_amd64.deb"
         "LICENSE-$pkgver::https://raw.githubusercontent.com/elwoodradley/spawn/v$pkgver/LICENSE")
 noextract=("SPAWN_${pkgver}_amd64.deb")
-# Replace with the output of `updpkgsums` once the release is published.
-sha256sums=('SKIP' 'SKIP')
+sha256sums=('298e4c941e2fb59accbe64d9d4d7365b5250f03cda993a5fed3449c5a82bb1fe'
+            '6c2a077e0b7999ac4aaee94dc0251ea406abc1ead60a47aba11cfcee7c13175d')
 
 package() {
   # A .deb is an ar archive holding data.tar.*, which is the file tree.
