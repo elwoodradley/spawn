@@ -32,6 +32,8 @@ import {
   spawnStatus,
   stopSpawn,
 } from "./controller";
+import { runs } from "./runHistory";
+import { clearRunHistory } from "./runStore";
 
 export function registerSpawnCommands(): () => void {
   const runActive = async () => {
@@ -65,6 +67,14 @@ export function registerSpawnCommands(): () => void {
       id: "output.clear",
       title: "Results: clear the output",
       run: () => output.clear(),
+    },
+    {
+      id: "output.clearRunHistory",
+      title: "Results: clear run history for this project",
+      enabled: () => runs().length > 0,
+      run: async () => {
+        await clearRunHistory();
+      },
     },
     {
       id: "output.focusStdin",

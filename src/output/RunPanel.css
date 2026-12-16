@@ -357,6 +357,32 @@
 .sp-run__runs-hint {
   color: var(--sp-color-fg-faint);
 }
+.sp-run__saved {
+  color: var(--sp-color-warning);
+}
+.sp-run__clear {
+  margin-left: auto;
+  padding: 0 var(--sp-space-sm);
+  color: var(--sp-color-fg-faint);
+}
+.sp-run__clear:hover {
+  color: var(--sp-color-fg);
+  text-decoration: underline;
+}
+
+/* Beside the code diff of a comparison: what else differed, and what a run keeps. */
+.sp-diff__environment,
+.sp-diff__limits {
+  margin: 0;
+  padding: var(--sp-space-xs) var(--sp-space-md);
+  overflow-wrap: anywhere;
+}
+.sp-diff__environment {
+  color: var(--sp-color-warning);
+}
+.sp-diff__limits {
+  color: var(--sp-color-fg-faint);
+}
 
 .sp-run__slot {
   display: grid;

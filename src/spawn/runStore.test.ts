@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import type { RunRecord } from "./runHistory";
-import { MAX_STORED_PROJECTS, MAX_STORED_RUNS, parseHistory, withProject } from "./runStore";
+import { MAX_KEPT_RUNS, restoreRuns, runs, type RunRecord } from "./runHistory";
+import {
+  clearHistoryMessage,
+  clearRunHistory,
+  MAX_STORED_PROJECTS,
+  parseHistory,
+  withProject,
+} from "./runStore";
 
 const rec = (id: number): RunRecord => ({
   id,
@@ -39,12 +45,32 @@ describe("parseHistory", () => {
 });
 
 describe("withProject", () => {
-  it("caps the stored runs and stamps the save time", () => {
-    const list = Array.from({ length: MAX_STORED_RUNS + 3 }, (_, i) => rec(i + 1));
+  it("stores as many runs as the setting allows and stamps the save time", () => {
+    const list = Array.from({ length: MAX_KEPT_RUNS }, (_, i) => rec(i + 1));
     const out = withProject({}, "/a", list, 42);
     expect(out["/a"]?.savedAt).toBe(42);
-    expect(out["/a"]?.runs).toHaveLength(MAX_STORED_RUNS);
+    expect(out["/a"]?.runs).toHaveLength(MAX_KEPT_RUNS);
+  });
+
+  it("never stores more than the setting's upper limit", () => {
+    const list = Array.from({ length: MAX_KEPT_RUNS + 3 }, (_, i) => rec(i + 1));
+    const out = withProject({}, "/a", list, 42);
+    expect(out["/a"]?.runs).toHaveLength(MAX_KEPT_RUNS);
     expect(out["/a"]?.runs[0]?.id).toBe(4);
+  });
+
+  it("stores the launch details and the saved-version flag", () => {
+    const run: RunRecord = {
+      ...rec(1),
+      snapshot: undefined,
+      launch: { path: "/p/train.py", python: "py", cwd: "/p", args: ["-u"] },
+      ranSavedVersion: true,
+      exitCode: 1,
+    };
+    const stored = parseHistory(JSON.parse(JSON.stringify(withProject({}, "/a", [run], 1))));
+    expect(stored["/a"]?.runs[0]?.launch?.python).toBe("py");
+    expect(stored["/a"]?.runs[0]?.ranSavedVersion).toBe(true);
+    expect(stored["/a"]?.runs[0]?.exitCode).toBe(1);
   });
 
   it("prunes the least recently saved projects", () => {
@@ -57,5 +83,31 @@ describe("withProject", () => {
     expect(roots).not.toContain("/p0");
     expect(roots).not.toContain("/p1");
     expect(roots).toContain(`/p${MAX_STORED_PROJECTS + 1}`);
+  });
+});
+
+describe("clearRunHistory", () => {
+  it("names what will be removed before removing it", async () => {
+    restoreRuns([rec(1), rec(2), rec(3)]);
+    const ask = vi.fn(() => Promise.resolve(true));
+    expect(await clearRunHistory(ask)).toBe(true);
+    expect(ask).toHaveBeenCalledWith(clearHistoryMessage(3), { yes: "Clear history", no: "Keep" });
+    expect(clearHistoryMessage(3)).toContain("all 3 kept runs");
+    expect(clearHistoryMessage(3)).toContain("Your files are not changed");
+    expect(clearHistoryMessage(1)).toContain("the 1 kept run:");
+    expect(runs()).toHaveLength(0);
+  });
+
+  it("keeps every run when the answer is no", async () => {
+    restoreRuns([rec(1), rec(2)]);
+    expect(await clearRunHistory(() => Promise.resolve(false))).toBe(false);
+    expect(runs()).toHaveLength(2);
+  });
+
+  it("does not ask when there is nothing to clear", async () => {
+    restoreRuns([]);
+    const ask = vi.fn(() => Promise.resolve(true));
+    expect(await clearRunHistory(ask)).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
   });
 });

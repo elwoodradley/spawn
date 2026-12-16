@@ -11,7 +11,9 @@ import {
   finalsOf,
   HISTORY_POINTS,
   MAX_SNAPSHOT_CODE,
+  launchOf,
   recordRun,
+  runDetails,
   removeRun,
   restoreRuns,
   runLabel,
@@ -59,8 +61,14 @@ describe("recordRun", () => {
     expect(rec?.series[0]?.points.some((p) => p.step === 9999)).toBe(false);
   });
 
-  it("skips runs with no metrics", () => {
-    expect(recordRun({ ...base, series: [] }, 5)).toBeNull();
+  it("keeps a run that printed no metrics: its code and outcome still compare", () => {
+    const rec = recordRun({ ...base, series: [], snapshot: snapshot("print(1)") }, 5);
+    expect(rec?.snapshot?.code).toBe("print(1)");
+    expect(runs()).toHaveLength(1);
+  });
+
+  it("keeps nothing when the setting is 0", () => {
+    expect(recordRun({ ...base, series: [series("loss", 3)] }, 0)).toBeNull();
     expect(runs()).toHaveLength(0);
   });
 
@@ -166,5 +174,31 @@ describe("restoreRuns", () => {
     expect(runs().map((r) => r.id)).toEqual([40]);
     const next = recordRun({ ...base, series: [series("loss", 3)] }, 5);
     expect(next?.id).toBeGreaterThan(40);
+  });
+});
+
+describe("launchOf and runDetails", () => {
+  const launch = { path: "/p/train.py", python: "/venv/bin/python", cwd: "/p", args: ["-u"] };
+
+  it("reads how a run was started, falling back to an older record's snapshot", () => {
+    expect(launchOf({ ...base, id: 1, series: [], launch })).toEqual(launch);
+    expect(launchOf({ ...base, id: 1, series: [], snapshot: snapshot("x") })?.python).toBe(
+      snapshot("x").python,
+    );
+    expect(launchOf({ ...base, id: 1, series: [] })).toBeNull();
+  });
+
+  it("lists the Python, the folder and a run of the saved version", () => {
+    const text = runDetails({ ...base, id: 1, series: [], launch, ranSavedVersion: true });
+    expect(text).toContain("Python: /venv/bin/python");
+    expect(text).toContain("Folder: /p");
+    expect(text).toContain("The code of this run was not saved");
+    expect(text).toContain("Ran the saved version");
+  });
+
+  it("says so when the Python and folder were not recorded", () => {
+    expect(runDetails({ ...base, id: 1, series: [] })).toContain(
+      "Python and folder were not recorded",
+    );
   });
 });

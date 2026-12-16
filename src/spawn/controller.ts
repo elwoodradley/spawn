@@ -18,7 +18,7 @@ import { createSignal } from "solid-js";
 import { setOutputVisible } from "../app/layout";
 import { resolveWorkingDirectory } from "../app/project";
 import { settings, type RunPattern } from "../app/settings";
-import { documentText, saveAllDirty } from "../editor/documents";
+import { isDirty, saveAllDirty } from "../editor/documents";
 import { activeView } from "../editor/view";
 import { runnableInterpreter } from "../env/store";
 import {
@@ -33,7 +33,7 @@ import {
 import { currentTheme } from "../theme/store";
 import { FigureStream } from "./figures";
 import { MetricsModel } from "./metrics";
-import { recordRun, type RunSnapshot } from "./runHistory";
+import { recordRun, type RunLaunch, type RunSnapshot } from "./runHistory";
 import { OutputModel } from "./output";
 
 export type SpawnStatus = "idle" | "running";
@@ -138,7 +138,12 @@ async function startRun(path: string): Promise<void> {
 
   const cwd = resolveWorkingDirectory(path);
   const command: SpawnCommand = { program, args: ["-u", path], cwd };
-  snapshot = await takeSnapshot(path, command);
+  launch = { path, python: program, cwd, args: [...command.args] };
+  // Python reads the file from disk, so the saved file is what this run is.
+  // With "Save all files before running" off (or a save that failed) the
+  // editor can hold changes this run does not include.
+  ranSavedVersion = isDirty(path);
+  snapshot = await takeSnapshot(launch);
   setSpawnCommand(command);
   setExitCode(null);
   setOutcome("none");
@@ -146,6 +151,12 @@ async function startRun(path: string): Promise<void> {
   // The full command and folder are in the header's tooltip for whoever
   // needs them; the first line of a run only has to say that it started.
   output.system(`Running ${baseName(path)}`);
+  if (ranSavedVersion) {
+    output.system(
+      `This run used the last saved version of ${baseName(path)}; your unsaved changes were not run.`,
+      "warn",
+    );
+  }
   if (note) output.system(note, "warn");
 
   stoppedByUser = false;
@@ -371,19 +382,30 @@ function snapshotRun(): void {
       outcome: kind,
       series: metrics.series,
       snapshot: snapshot ?? undefined,
+      launch: launch ?? undefined,
+      ...(ranSavedVersion ? { ranSavedVersion: true } : {}),
+      exitCode: exitCode(),
       xUnit: metrics.xUnit(),
     },
     settings().run.keepRuns,
   );
 }
 
-/** The code and launch settings a run started with, for "what changed?". */
+/** How the current (or last) run was started. */
+let launch: RunLaunch | null = null;
+/** The saved file that run started from; null when it could not be read. */
 let snapshot: RunSnapshot | null = null;
+/** True when the editor held unsaved changes to the file that the run did not include. */
+let ranSavedVersion = false;
 
-async function takeSnapshot(path: string, command: SpawnCommand): Promise<RunSnapshot | null> {
+/**
+ * The file as it is on disk at launch: that is what Python runs. The editor's
+ * text is deliberately not used, because unsaved changes are not run. A file
+ * that cannot be read leaves the code unavailable rather than guessed.
+ */
+async function takeSnapshot(from: RunLaunch): Promise<RunSnapshot | null> {
   try {
-    const code = documentText(path) ?? (await readText(path));
-    return { path, code, python: command.program, cwd: command.cwd, args: [...command.args] };
+    return { ...from, code: await readText(from.path) };
   } catch {
     return null;
   }

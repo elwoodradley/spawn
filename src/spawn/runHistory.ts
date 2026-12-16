@@ -1,9 +1,13 @@
 /**
  * The last few finished runs, kept so the run panel can overlay a previous
  * run's curves on the live ones and explain what changed between two runs.
- * Each record carries the metrics plus, when the controller could read it,
- * a snapshot of the code and settings the run started with. `runStore.ts`
- * persists the list per project; this module is the in-memory model.
+ * Each record carries the metrics, how the run was started and, when the
+ * controller could read the file, a copy of the saved file Python ran.
+ * `runStore.ts` persists the list per project; this module is the in-memory
+ * model.
+ *
+ * Retention, in one rule: the last `run.keepRuns` finished runs of a project
+ * are kept, here and on disk alike, whether or not they printed metrics.
  */
 import { createSignal } from "solid-js";
 
@@ -12,11 +16,28 @@ import { classify } from "./pairs";
 
 export type RunOutcome = "ok" | "croak" | "stopped";
 
-/** What a run started with: the file text and how it was launched. */
+/** How a run was started. Recorded even when the file could not be read. */
+export interface RunLaunch {
+  /** Full path of the file that ran. */
+  path: string;
+  /** Interpreter path. */
+  python: string;
+  /** Working directory. */
+  cwd: string;
+  args: string[];
+}
+
+/**
+ * The code a run started with. A record has one only when the file could be
+ * read at launch; without it the code is unavailable, never guessed.
+ */
 export interface RunSnapshot {
   /** Full path of the file that ran. */
   path: string;
-  /** The file's text at run start, capped at `MAX_SNAPSHOT_CODE`. */
+  /**
+   * The file as saved on disk when Python was started (what Python ran, not
+   * what the editor showed), capped at `MAX_SNAPSHOT_CODE`.
+   */
   code: string;
   /** True when `code` was cut to fit the cap. */
   truncated?: boolean;
@@ -43,6 +64,12 @@ export interface RunRecord {
   series: Series[];
   /** Optional, so records saved by older versions still load. */
   snapshot?: RunSnapshot;
+  /** Interpreter, working directory and arguments; see `launchOf`. */
+  launch?: RunLaunch;
+  /** True when the editor had unsaved changes that this run did not include. */
+  ranSavedVersion?: boolean;
+  /** The process's exit code; null when it was killed or never started. */
+  exitCode?: number | null;
   /** Last value of every series, by name. */
   finals?: Record<string, number>;
   /** Best value of every val series (lowest for losses, highest otherwise). */
@@ -54,6 +81,10 @@ export interface RunRecord {
 export const HISTORY_POINTS = 500;
 /** Characters of code kept per run (about 200 KB). */
 export const MAX_SNAPSHOT_CODE = 200_000;
+/** The most runs a project keeps; the upper limit of the `run.keepRuns` setting. */
+export const MAX_KEPT_RUNS = 20;
+/** Projects whose history is kept on disk; the least recently saved is dropped. */
+export const MAX_STORED_PROJECTS = 8;
 
 const [runs, setRuns] = createSignal<readonly RunRecord[]>([]);
 export { runs };
@@ -114,12 +145,20 @@ export function capSnapshot(snapshot: RunSnapshot): RunSnapshot {
   return { ...snapshot, code: snapshot.code.slice(0, MAX_SNAPSHOT_CODE), truncated: true };
 }
 
-/** Record a finished run. Series are cloned and downsampled; finals and best values are computed from the full series first. */
+/**
+ * Record a finished run, with or without metrics: its code and outcome are
+ * worth comparing either way. Series are cloned and downsampled; finals and
+ * best values are computed from the full series first. Returns null when
+ * `keep` is 0 and nothing is kept.
+ */
 export function recordRun(
   run: Omit<RunRecord, "id" | "series" | "finals" | "best"> & { series: readonly Series[] },
   keep: number,
 ): RunRecord | null {
-  if (run.series.length === 0) return null;
+  if (Math.floor(keep) <= 0) {
+    setRuns([]);
+    return null;
+  }
   const record: RunRecord = {
     ...run,
     id: ++nextId,
@@ -149,6 +188,13 @@ export function clearRuns(): void {
   setRuns([]);
 }
 
+/** How a run was started; older records kept this inside the code snapshot. */
+export function launchOf(run: RunRecord): RunLaunch | null {
+  if (run.launch) return run.launch;
+  const s = run.snapshot;
+  return s ? { path: s.path, python: s.python, cwd: s.cwd, args: s.args } : null;
+}
+
 /** True when both runs saved code and it differs; null when either did not. */
 export function codeChanged(a: RunRecord, b: RunRecord): boolean | null {
   if (!a.snapshot || !b.snapshot) return null;
@@ -158,6 +204,20 @@ export function codeChanged(a: RunRecord, b: RunRecord): boolean | null {
 /** Label like `#2 · 12:04 · 3.1s` for legends and the runs strip. */
 export function runLabel(run: RunRecord): string {
   return `#${run.id} · ${clock(run.startedAt)} · ${(run.durationMs / 1000).toFixed(1)}s`;
+}
+
+/** Everything a run recorded about itself, one fact per line, for a tooltip. */
+export function runDetails(run: RunRecord): string {
+  const launch = launchOf(run);
+  const lines = [run.command];
+  if (launch) lines.push(`Python: ${launch.python}`, `Folder: ${launch.cwd}`);
+  else lines.push("Python and folder were not recorded");
+  lines.push(`Started: ${new Date(run.startedAt).toLocaleString()}`);
+  if (!run.snapshot) lines.push("The code of this run was not saved");
+  if (run.ranSavedVersion) {
+    lines.push("Ran the saved version; unsaved changes in the editor were not run");
+  }
+  return lines.join("\n");
 }
 
 export function clock(ms: number): string {

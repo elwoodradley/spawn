@@ -1,12 +1,15 @@
 /**
  * The code half of a run comparison: a unified line diff of the two
  * snapshots, unchanged stretches folded to three lines of context with a
- * button to unfold each one.
+ * button to unfold each one. Above the diff: what else differed around the
+ * two runs (Python, folder), and what a kept run does not hold.
  */
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { collapseContext, diffLines, diffStats, type DiffOp } from "../spawn/diff";
+import { environmentDifferences, HISTORY_LIMITS } from "../spawn/environmentDiff";
 import type { RunRecord } from "../spawn/runHistory";
+import "./RunPanel.css";
 
 export default function CodeDiff(props: { a: RunRecord; b: RunRecord }) {
   const missing = () => (!props.a.snapshot ? props.a : !props.b.snapshot ? props.b : null);
@@ -20,6 +23,8 @@ export default function CodeDiff(props: { a: RunRecord; b: RunRecord }) {
     return d ? collapseContext(d.ops) : [];
   });
   const stats = createMemo(() => diffStats(diff()?.ops ?? []));
+  const environment = createMemo(() => environmentDifferences(props.a, props.b));
+  const savedVersions = () => [props.a, props.b].filter((run) => run.ranSavedVersion);
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<number>>(new Set());
   const unfold = (i: number) => setUnfolded((prev) => new Set(prev).add(i));
 
@@ -41,6 +46,16 @@ export default function CodeDiff(props: { a: RunRecord; b: RunRecord }) {
           )}
         </Show>
       </header>
+      <For each={environment()}>{(text) => <p class="sp-diff__environment">{text}</p>}</For>
+      <For each={savedVersions()}>
+        {(run) => (
+          <p class="sp-diff__environment">
+            Run #{run.id} ran the saved version of the file; unsaved changes in the editor were not
+            run and are not shown here.
+          </p>
+        )}
+      </For>
+      <p class="sp-diff__limits">{HISTORY_LIMITS}</p>
       <Show when={missing()}>
         {(run) => <p class="sp-diff__empty">Run #{run().id} has no saved code.</p>}
       </Show>

@@ -14,12 +14,18 @@ interface FakeChild {
 }
 
 const children: FakeChild[] = [];
+/** The file as saved, and the same file as it stands in the editor. */
+const disk: { text: string | null } = { text: "print('hi')\n" };
+const editor: { text: string | null; dirty: boolean } = { text: null, dirty: false };
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
 vi.mock("../ipc", () => ({
   baseName: (p: string) => p.split(/[\\/]/).pop() ?? p,
   notify: vi.fn(() => Promise.resolve()),
-  readText: vi.fn(() => Promise.resolve("print('hi')\n")),
+  // What is on disk. `null` stands for a file that cannot be read.
+  readText: vi.fn(() =>
+    disk.text === null ? Promise.reject(new Error("gone")) : Promise.resolve(disk.text),
+  ),
   runSupportDir: vi.fn(() => Promise.resolve("/cache/run")),
   getSetting: vi.fn((_key: string, fallback: unknown) => Promise.resolve(fallback)),
   setSetting: vi.fn(() => Promise.resolve()),
@@ -49,7 +55,8 @@ vi.mock("../ipc", () => ({
     }),
 }));
 vi.mock("../editor/documents", () => ({
-  documentText: () => null,
+  documentText: () => editor.text,
+  isDirty: () => editor.dirty,
   saveAllDirty: () => new Promise((resolve) => setTimeout(resolve, 5)),
 }));
 const pythonNote: { value: string | null } = { value: null };
@@ -66,6 +73,8 @@ vi.mock("../theme/store", () => ({
 
 const { endedHow, outcome, output, spawnFile, spawnStatus, stopSpawn } =
   await import("./controller");
+const { recordRun } = await import("./runHistory");
+const { updateSettings } = await import("../app/settings");
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -75,6 +84,10 @@ async function untilSpawned(count: number): Promise<void> {
 
 beforeEach(() => {
   children.length = 0;
+  disk.text = "print('hi')\n";
+  editor.text = null;
+  editor.dirty = false;
+  vi.mocked(recordRun).mockClear();
 });
 
 describe("run controller", () => {
@@ -211,5 +224,62 @@ describe("run controller", () => {
     pythonNote.value = null;
     child.emit({ kind: "exit", code: 0, signal: null });
     expect(shown().some((line) => line.includes("could not be found"))).toBe(true);
+  });
+
+  describe("what a run records", () => {
+    const recorded = () => vi.mocked(recordRun).mock.calls[0]?.[0];
+    const savedVersionLine =
+      "This run used the last saved version of a.py; your unsaved changes were not run.";
+
+    it("keeps the saved file, not the unsaved editor text, when save-before-run is off", async () => {
+      await updateSettings({ spawn: { saveBeforeSpawn: false } });
+      output.clear();
+      disk.text = "LR = 0.15\n";
+      editor.text = "LR = 0.015\n";
+      editor.dirty = true;
+      const child = await started();
+      child.emit({ kind: "exit", code: 0, signal: null });
+      await updateSettings({ spawn: { saveBeforeSpawn: true } });
+      expect(recorded()?.snapshot?.code).toBe("LR = 0.15\n");
+      expect(recorded()?.ranSavedVersion).toBe(true);
+      expect(shown()).toContain(savedVersionLine);
+    });
+
+    it("says nothing about a saved version when the editor has no unsaved changes", async () => {
+      output.clear();
+      editor.text = "print('hi')\n";
+      const child = await started();
+      child.emit({ kind: "exit", code: 0, signal: null });
+      expect(recorded()?.snapshot?.code).toBe("print('hi')\n");
+      expect(recorded()?.ranSavedVersion).toBeUndefined();
+      expect(shown()).not.toContain(savedVersionLine);
+    });
+
+    it("records no code, rather than a guess, when the file cannot be read", async () => {
+      disk.text = null;
+      editor.text = "print('editor copy')\n";
+      const child = await started();
+      child.emit({ kind: "exit", code: 0, signal: null });
+      expect(recorded()?.snapshot).toBeUndefined();
+      expect(recorded()?.launch).toEqual({
+        path: "/proj/a.py",
+        python: "/venv/bin/python",
+        cwd: "/proj",
+        args: ["-u", "/proj/a.py"],
+      });
+    });
+
+    it("records the interpreter, folder, start time, duration and outcome", async () => {
+      const before = Date.now();
+      const child = await started();
+      child.emit({ kind: "exit", code: 1, signal: null });
+      const run = recorded();
+      expect(run?.launch?.python).toBe("/venv/bin/python");
+      expect(run?.launch?.cwd).toBe("/proj");
+      expect(run?.startedAt).toBeGreaterThanOrEqual(before);
+      expect(run?.durationMs).toBeGreaterThanOrEqual(0);
+      expect(run?.outcome).toBe("croak");
+      expect(run?.exitCode).toBe(1);
+    });
   });
 });

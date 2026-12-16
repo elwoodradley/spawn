@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import { projectSettings, updateProjectSettings } from "../../app/project";
 import { settings, updateSettings } from "../../app/settings";
 import { brood } from "../../app/state";
+import { MAX_KEPT_RUNS, MAX_STORED_PROJECTS } from "../../spawn/runHistory";
 import { Field, NumberInput, Select, Toggle } from "./Field";
 
 export default function SpawnPane() {
@@ -82,12 +83,12 @@ export default function SpawnPane() {
       <h2>Run panel</h2>
       <Field
         label="Runs to keep for comparison"
-        hint="Finished runs whose curves can be overlaid on the next one. 0 keeps none."
+        hint={`SPAWN keeps this many finished runs for each project, with or without metrics, and they are still there after a restart. Older runs are forgotten. 0 keeps none; a lower number takes effect at the next run. Only the ${MAX_STORED_PROJECTS} most recently used projects keep their history.`}
       >
         <NumberInput
           value={run().keepRuns}
           min={0}
-          max={20}
+          max={MAX_KEPT_RUNS}
           onInput={(raw) => {
             const n = Number.parseInt(raw, 10);
             if (Number.isFinite(n)) void updateSettings({ run: { keepRuns: n } });

@@ -14,13 +14,22 @@ import {
   untrack,
 } from "solid-js";
 
+import { runCommand } from "../app/commands";
 import { settings } from "../app/settings";
 import { baseName } from "../ipc";
 import { elapsedMs, metrics, outcome, spawnCommand, spawnStatus } from "../spawn/controller";
 import { analyzeHealth, type Finding } from "../spawn/health";
 import { groupSeries, reuseGroups, type ChartGroup } from "../spawn/pairs";
 import { promote } from "../spawn/promote";
-import { codeChanged, removeRun, runLabel, runs, type RunRecord } from "../spawn/runHistory";
+import { HISTORY_LIMITS } from "../spawn/environmentDiff";
+import {
+  codeChanged,
+  removeRun,
+  runDetails,
+  runLabel,
+  runs,
+  type RunRecord,
+} from "../spawn/runHistory";
 import { formatDuration, formatRate, formatValue } from "./chart";
 import CompareView from "./CompareView";
 import HealthStrip, { dismissedFindings, dismissFinding, toneOf } from "./HealthStrip";
@@ -88,9 +97,12 @@ export default function RunPanel() {
   const overlays = createMemo<OverlayRun[]>(() => {
     if (!settings().run.overlayPrevious) return [];
     const file = currentFile();
-    return runs()
-      .filter((run) => file === null || run.file === file)
-      .map((run) => ({ run, enabled: !hidden().has(run.id) }));
+    return (
+      runs()
+        // A run that printed no metrics is kept for its code; it has no curve.
+        .filter((run) => run.series.length > 0 && (file === null || run.file === file))
+        .map((run) => ({ run, enabled: !hidden().has(run.id) }))
+    );
   });
 
   /**
@@ -192,7 +204,7 @@ export default function RunPanel() {
               <span
                 class="sp-run__run"
                 classList={{ "is-picked": isPicked(run.id) }}
-                title={run.command}
+                title={runDetails(run)}
               >
                 <Show when={compareMode()}>
                   <input
@@ -206,6 +218,14 @@ export default function RunPanel() {
                 <span class="sp-run__run-dot" classList={{ [`is-${run.outcome}`]: true }} />
                 <span>{run.file}</span>
                 <span>{runLabel(run)}</span>
+                <Show when={run.ranSavedVersion}>
+                  <span
+                    class="sp-run__saved"
+                    title="The editor had unsaved changes when this run started. Python ran the last saved version of the file, and that is the code kept here."
+                  >
+                    Ran saved version
+                  </span>
+                </Show>
                 <Show when={changedFromPrevious(run)}>
                   <span class="sp-run__changed" title="Code changed since the previous run">
                     ·
@@ -246,6 +266,15 @@ export default function RunPanel() {
           </Show>
           <Show when={compareMode() && comparing() === null}>
             <span class="sp-run__runs-hint">tick two runs</span>
+          </Show>
+          <Show when={runs().length > 0}>
+            <button
+              class="sp-run__clear"
+              title={`Forget every kept run of this project. ${HISTORY_LIMITS}`}
+              onClick={() => void runCommand("output.clearRunHistory")}
+            >
+              Clear history
+            </button>
           </Show>
         </div>
       </Show>

@@ -2,6 +2,8 @@
  * Persist the kept runs per project in the app store, so run history (with
  * its code snapshots) survives a restart. One store key holds a map from
  * project root to that project's runs; only the last few projects are kept.
+ * What is written is what is in memory: the `run.keepRuns` setting is the one
+ * limit on runs per project.
  *
  * `installRunHistory()` wires it to the open project: when the project
  * changes the list is swapped, and every change to the list is written back.
@@ -10,13 +12,18 @@ import { createEffect, createRoot, on } from "solid-js";
 import { z } from "zod";
 
 import { brood } from "../app/state";
-import { getRunHistory, setRunHistory } from "../ipc";
-import { capRuns, restoreRuns, runs, type RunRecord } from "./runHistory";
+import { confirm, getRunHistory, setRunHistory } from "../ipc";
+import {
+  capRuns,
+  clearRuns,
+  MAX_KEPT_RUNS,
+  MAX_STORED_PROJECTS,
+  restoreRuns,
+  runs,
+  type RunRecord,
+} from "./runHistory";
 
-/** Runs written to disk per project (the in-memory cap is a setting). */
-export const MAX_STORED_RUNS = 10;
-/** Projects whose history is kept; the least recently saved is dropped. */
-export const MAX_STORED_PROJECTS = 8;
+export { MAX_STORED_PROJECTS };
 
 const PointSchema = z.object({ step: z.number(), value: z.number() });
 const SeriesSchema = z.object({ name: z.string(), points: z.array(PointSchema) });
@@ -24,6 +31,12 @@ const SnapshotSchema = z.object({
   path: z.string(),
   code: z.string(),
   truncated: z.boolean().optional(),
+  python: z.string(),
+  cwd: z.string(),
+  args: z.array(z.string()),
+});
+const LaunchSchema = z.object({
+  path: z.string(),
   python: z.string(),
   cwd: z.string(),
   args: z.array(z.string()),
@@ -38,6 +51,9 @@ export const RunRecordSchema = z.object({
   outcome: z.enum(["ok", "croak", "stopped"]),
   series: z.array(SeriesSchema),
   snapshot: SnapshotSchema.optional(),
+  launch: LaunchSchema.optional(),
+  ranSavedVersion: z.boolean().optional(),
+  exitCode: z.number().nullable().optional(),
   finals: z.record(z.string(), z.number()).optional(),
   best: z.record(z.string(), BestSchema).optional(),
   xUnit: z.enum(["step", "epoch", "sample"]).optional(),
@@ -67,7 +83,11 @@ export function parseHistory(input: unknown): StoredHistory {
   return out;
 }
 
-/** The history with `root`'s runs replaced, capped, and old projects pruned. */
+/**
+ * The history with `root`'s runs replaced and old projects pruned. The list
+ * is already capped by the setting; `MAX_KEPT_RUNS` only guards the file
+ * against a list that somehow grew past the setting's own limit.
+ */
 export function withProject(
   history: StoredHistory,
   root: string,
@@ -76,7 +96,7 @@ export function withProject(
 ): StoredHistory {
   const next: StoredHistory = {
     ...history,
-    [root]: { savedAt: now, runs: capRuns(list, MAX_STORED_RUNS) },
+    [root]: { savedAt: now, runs: capRuns(list, MAX_KEPT_RUNS) },
   };
   const roots = Object.keys(next).sort((a, b) => (next[b]?.savedAt ?? 0) - (next[a]?.savedAt ?? 0));
   for (const stale of roots.slice(MAX_STORED_PROJECTS)) delete next[stale];
@@ -102,6 +122,24 @@ export function saveRunHistory(root: string, list: readonly RunRecord[]): Promis
   }, undefined);
   queue = queue.catch(() => undefined);
   return queue;
+}
+
+/** The confirmation for clearing history; it names what is removed. */
+export function clearHistoryMessage(count: number): string {
+  const what = count === 1 ? "the 1 kept run" : `all ${count} kept runs`;
+  return `Clear the run history for this project? This removes ${what}: the saved copies of the code, the metrics and the outcomes. Your files are not changed. This cannot be undone.`;
+}
+
+/**
+ * Forget every kept run of the open project, in memory and on disk, after
+ * asking. Returns true when the history was cleared.
+ */
+export async function clearRunHistory(ask: typeof confirm = confirm): Promise<boolean> {
+  const count = runs().length;
+  if (count === 0) return false;
+  if (!(await ask(clearHistoryMessage(count), { yes: "Clear history", no: "Keep" }))) return false;
+  clearRuns();
+  return true;
 }
 
 /**
