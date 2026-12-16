@@ -48,7 +48,7 @@
   color: var(--sp-color-fg-muted);
 }
 
-/* The three ways to begin. Equal weight: none is "the" button. */
+/* The ways to begin, and the two example sets. Equal weight: none is "the" button. */
 .sp-welcome__starts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -103,6 +103,7 @@
   border: 1px solid var(--sp-color-border);
 }
 
+.sp-welcome__examples h2,
 .sp-welcome__recent h2 {
   margin: 0 0 var(--sp-space-sm);
   font-size: var(--sp-font-size-ui);

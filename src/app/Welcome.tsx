@@ -5,7 +5,7 @@ import { baseName, dirName } from "../ipc";
 import Character from "../ui/Character";
 import Icon, { type IconName } from "../ui/Icon";
 import { runCommand } from "./commands";
-import { openExamples } from "./examples";
+import { openExamples, type ExampleSet } from "./examples";
 import { chordLabel } from "./keybindings";
 import { recentBroods, recentFiles } from "./recent";
 import { settings } from "./settings";
@@ -25,8 +25,8 @@ function Start(props: { icon: IconName; title: string; hint: string; onPick: () 
   );
 }
 
-function tryExamples(): void {
-  openExamples().catch((err: unknown) => {
+function tryExamples(set: ExampleSet): void {
+  openExamples(set).catch((err: unknown) => {
     croakToast(`Could not open the examples: ${err instanceof Error ? err.message : String(err)}`);
   });
 }
@@ -73,18 +73,29 @@ export default function Welcome() {
             onPick={() => void runCommand("file.new")}
           />
           <Start
-            icon="play"
-            title="Try an example"
-            hint="Nine short programs, from Hello onwards"
-            onPick={tryExamples}
-          />
-          <Start
             icon="folder-open"
             title="Open a project"
             hint="A folder of your own code"
             onPick={() => void runCommand("brood.open")}
           />
         </div>
+        <section class="sp-welcome__examples" aria-labelledby="sp-welcome-examples">
+          <h2 id="sp-welcome-examples">Try an example</h2>
+          <div class="sp-welcome__starts">
+            <Start
+              icon="play"
+              title="Python basics"
+              hint="Nine short programs, from Hello onwards"
+              onPick={() => tryExamples("basics")}
+            />
+            <Start
+              icon="play"
+              title="My first model"
+              hint="Five exercises: look at a small table, fix it, train a model on it"
+              onPick={() => tryExamples("firstModel")}
+            />
+          </div>
+        </section>
         <Show when={recents().length > 0}>
           <section class="sp-welcome__recent">
             <h2>Continue</h2>

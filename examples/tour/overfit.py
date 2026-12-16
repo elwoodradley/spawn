@@ -1,4 +1,8 @@
-"""A run that overfits, with the traps a real log has. Run it (F5).
+"""A simulation of a run that overfits, with the traps a real log has. Run it (F5).
+
+This is a simulation: the numbers come from formulas, not from a model. It
+shows what an overfitting run looks like in the Metrics tab. Nothing is
+trained here.
 
 The Metrics tab should show: `loss` and `val_loss` on one chart with the gap
 shaded as val climbs after epoch 13; the epoch-1 val spike kept off-scale so
@@ -14,6 +18,8 @@ import time
 random.seed(4)
 HIDDEN = 64
 EPOCHS = 40
+print("This is a simulation: the numbers come from formulas, not from a model.")
+print("It shows what an overfitting run looks like in the Metrics tab.")
 print(f"hidden={HIDDEN}")
 
 for epoch in range(1, EPOCHS + 1):
@@ -27,5 +33,7 @@ for epoch in range(1, EPOCHS + 1):
     sys.stdout.flush()
     time.sleep(0.06)
 
+# A fixed number, printed once to show how one-off values are listed.
+print("The next number is part of the simulation too. Nothing was measured.")
 print(f"accuracy {0.923:.3f}")
 print("done")

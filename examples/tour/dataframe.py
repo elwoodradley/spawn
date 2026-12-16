@@ -1,4 +1,7 @@
-"""Build a small DataFrame and print it, if pandas is available.
+"""Build a small DataFrame and print it. Needs pandas.
+
+If pandas is not installed, the import fails with ModuleNotFoundError, and
+SPAWN's error card offers to install it.
 
 Under F5 this prints the repr. Run it in the Interactive Console (Ctrl+Shift+F5) and
 the bare `df` at the end opens a real scrollable table with dtypes, shape,
@@ -6,14 +9,8 @@ nulls and stats.
 """
 
 import random
-import sys
 
-try:
-    import pandas as pd
-except ImportError:
-    print("pandas is not installed in this interpreter.")
-    print("From the project folder, in a terminal:  uv add pandas")
-    sys.exit(0)
+import pandas as pd
 
 random.seed(1)
 rows = [
