@@ -32,7 +32,7 @@ vi.mock("../env/store", () => ({
 vi.mock("./process", () => ({ runToCompletion: vi.fn() }));
 vi.mock("./sequence", () => ({ runChecks }));
 
-const { checkedSavedOnly, runCheck } = await import("./runner");
+const { checkedContext, checkedSavedOnly, runCheck } = await import("./runner");
 
 describe("runCheck and the save-before-running setting", () => {
   beforeEach(() => {
@@ -69,5 +69,21 @@ describe("runCheck and the save-before-running setting", () => {
     world.saveBeforeSpawn = true;
     await runCheck("/proj/a.py");
     expect(checkedSavedOnly()).toBe(false);
+  });
+
+  it("records the Python, folder and saved-file state the check ran with", async () => {
+    await runCheck("/proj/a.py");
+    expect(checkedContext()).toEqual({
+      file: "/proj/a.py",
+      python: "/venv/bin/python",
+      pythonVersion: null,
+      cwdLabel: "/proj",
+      testsLabel: null,
+      savedOnly: false,
+    });
+    world.saveBeforeSpawn = false;
+    world.dirty = new Set(["/proj/a.py"]);
+    await runCheck("/proj/a.py");
+    expect(checkedContext()?.savedOnly).toBe(true);
   });
 });

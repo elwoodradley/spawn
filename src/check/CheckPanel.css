@@ -83,6 +83,19 @@
   color: var(--sp-color-fg-faint);
 }
 
+.sp-check__verified {
+  margin: 0;
+  padding: var(--sp-space-sm) var(--sp-space-md);
+  border-bottom: 1px solid var(--sp-color-border);
+  color: var(--sp-color-fg);
+  font-size: calc(var(--sp-font-size-ui) * 0.9);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sp-check__limits {
+  color: var(--sp-color-fg-muted);
+}
+
 .sp-check__list,
 .sp-check__rows {
   list-style: none;

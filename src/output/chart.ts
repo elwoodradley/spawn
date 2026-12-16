@@ -1,5 +1,5 @@
 /** Pure helpers for the run panel charts: scales, ticks, number formatting. */
-import type { Rate } from "../spawn/metrics";
+import type { Rate, Unit } from "../spawn/metrics";
 
 /** No axis needs more; a guard against a runaway loop, not a layout choice. */
 const MAX_TICKS = 50;
@@ -32,8 +32,12 @@ function roundTo(value: number, step: number): number {
   return Number(value.toFixed(Math.min(12, decimals)));
 }
 
-/** Compact value labels: 0.234, 1.2e-4, 12.3k, 1.5M. */
-export function formatValue(value: number): string {
+/**
+ * Compact value labels: 0.234, 1.2e-4, 12.3k, 1.5M. A series printed with a
+ * percent sign passes its unit, and gets it back on every label: 92.5%.
+ */
+export function formatValue(value: number, unit?: Unit): string {
+  if (unit !== undefined) return Number.isFinite(value) ? `${formatValue(value)}${unit}` : "–";
   if (!Number.isFinite(value)) return "–";
   const abs = Math.abs(value);
   if (abs === 0) return "0";
@@ -403,9 +407,36 @@ export function isBoundedMetric(name: string): boolean {
  * percentage (`acc: 87.5`) keeps its own range instead of every point
  * landing off-scale above a 0–1 axis.
  */
-export function boundedRange(metric: string, values: readonly number[], range: Range): Range {
-  if (!isBoundedMetric(metric) || values.some((v) => v < 0 || v > 1)) return range;
+export function boundedRange(
+  metric: string,
+  values: readonly number[],
+  range: Range,
+  unit?: Unit,
+): Range {
+  if (!isBoundedMetric(metric)) return range;
+  // Printed with a percent sign: the same clamp, on a 0–100% axis.
+  if (unit === "%") {
+    if (values.some((v) => v < 0 || v > 100)) return range;
+    const max = Math.min(100, range.max);
+    return { min: Math.min(Math.max(0, range.min), max - 1e-4), max, clipped: range.clipped };
+  }
+  if (values.some((v) => v < 0 || v > 1)) return range;
   return clampUnit(range);
+}
+
+/** The unit a chart's values carry: the first one any of its series was printed with. */
+export function unitOf(series: ReadonlyArray<{ unit?: Unit }>): Unit | undefined {
+  return series.find((s) => s.unit !== undefined)?.unit;
+}
+
+/**
+ * A difference between two values of one chart, signed. Between two
+ * percentages it is a number of percentage points, not a percent: 92% − 89%
+ * is "+3 points", never "+3%".
+ */
+export function formatGap(gap: number, unit?: Unit): string {
+  const sign = gap >= 0 ? "+" : "";
+  return unit === "%" ? `${sign}${formatValue(gap)} points` : `${sign}${formatValue(gap)}`;
 }
 
 /** Clamp a fitted range into [0, 1] for bounded metrics, keeping a hair of room. */

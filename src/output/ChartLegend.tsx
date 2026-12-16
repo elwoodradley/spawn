@@ -6,9 +6,9 @@
  */
 import { For, Show } from "solid-js";
 
-import { groupLines, type ChartGroup } from "../spawn/pairs";
+import { betterDirection, groupLines, type ChartGroup } from "../spawn/pairs";
 import { runLabel } from "../spawn/runHistory";
-import { formatValue } from "./chart";
+import { formatGap, formatValue, unitOf } from "./chart";
 import type { OverlayRun } from "./LossChart";
 
 export default function ChartLegend(props: {
@@ -18,6 +18,7 @@ export default function ChartLegend(props: {
   onToggleOverlay: (id: number) => void;
 }) {
   const lines = () => groupLines(props.group);
+  const unit = () => unitOf(lines());
   const lastOf = (points: { value: number }[]) => points[points.length - 1]?.value;
 
   /** val − train at the latest point both have. Positive on loss means overfitting. */
@@ -33,8 +34,10 @@ export default function ChartLegend(props: {
   const gapWorse = () => {
     const g = gap();
     if (g === null) return false;
-    // Higher val loss is worse; lower val accuracy is worse.
-    return /loss|nll|cost|err/i.test(props.group.metric) ? g > 0 : g < 0;
+    // Higher val loss is worse; lower val accuracy is worse. A name that
+    // says neither (`account`, `mapping`) gets no colour.
+    const better = betterDirection(props.group.metric);
+    return better === "lower" ? g > 0 : better === "higher" ? g < 0 : false;
   };
 
   const names = () => lines().map((s) => s.name);
@@ -48,7 +51,7 @@ export default function ChartLegend(props: {
           <span class="sp-chart__legend-item" role="listitem">
             <span class="sp-chart__line-swatch" style={{ color: props.colourOf(i()) }} />
             <span>{s.name}</span>
-            <span class="mono">{formatValue(lastOf(s.points) ?? 0)}</span>
+            <span class="mono">{formatValue(lastOf(s.points) ?? 0, unit())}</span>
           </span>
         )}
       </For>
@@ -74,10 +77,13 @@ export default function ChartLegend(props: {
         <span
           class="sp-chart__gap-value mono"
           classList={{ "is-worse": gapWorse() }}
-          title="val − train at the latest point"
+          title={
+            unit() === "%"
+              ? "val − train at the latest point, in percentage points"
+              : "val − train at the latest point"
+          }
         >
-          gap {(gap() ?? 0) >= 0 ? "+" : ""}
-          {formatValue(gap() ?? 0)}
+          gap {formatGap(gap() ?? 0, unit())}
         </span>
       </Show>
     </div>

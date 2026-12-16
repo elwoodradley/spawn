@@ -6,7 +6,9 @@
  * Pure: two RunRecords in, findings and a metric table out. The run panel
  * renders them; nothing here knows about the DOM.
  */
-import { lowerIsBetter, type RunRecord } from "./runHistory";
+import type { Unit } from "./metrics";
+import { betterDirection, isShareMetric } from "./pairs";
+import type { RunRecord } from "./runHistory";
 
 /** `changed`: a value that is neither better nor worse higher, such as a learning rate. */
 export type Direction = "better" | "worse" | "same" | "changed";
@@ -150,21 +152,59 @@ function percent(from: number, to: number): number | null {
   return Math.round((Math.abs(to - from) / Math.abs(from)) * 100);
 }
 
-/** Metrics where a larger number is better; anything else (`lr`, `grad_norm`) has no direction. */
-const HIGHER_IS_BETTER = /acc|precision|recall|f1|auc|iou|dice|map|score|reward|bleu|r2|top\d/i;
-
+/**
+ * Better or worse only when the word that names the metric says so
+ * (`val_loss`, `f1_score`). Anything else has no direction: a learning rate,
+ * and names that merely contain a metric word (`account`, `mapping`,
+ * `error_count`), are never coloured.
+ */
 function direction(name: string, from: number, to: number): Direction {
   if (from === to) return "same";
-  if (lowerIsBetter(name)) return to < from ? "better" : "worse";
-  if (HIGHER_IS_BETTER.test(name)) return to > from ? "better" : "worse";
+  const better = betterDirection(name);
+  if (better === "lower") return to < from ? "better" : "worse";
+  if (better === "higher") return to > from ? "better" : "worse";
   return "changed";
 }
 
-/** "final val_acc dropped 8% (0.91 → 0.84)." */
-export function describeFinal(name: string, from: number, to: number): Finding {
+/**
+ * How a share metric (accuracy, recall, ...) was printed: as a fraction of 1
+ * or as a percentage. `null` when the two values do not agree on one scale,
+ * in which case no amount is given at all.
+ */
+function shareScale(
+  from: number,
+  to: number,
+  unit: Unit | undefined,
+): "fraction" | "percent" | null {
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  if (lo < 0 || hi > 100) return null;
+  if (unit === "%") return "percent";
+  if (hi <= 1) return "fraction";
+  return lo > 1 || lo === 0 ? "percent" : null;
+}
+
+/** "7 percentage points", "0.1 percentage points", "1 percentage point". */
+export function percentagePoints(points: number): string {
+  const size = Math.abs(points);
+  const rounded = size >= 10 ? Math.round(size) : Math.round(size * 10) / 10;
+  if (rounded === 0) return "less than 0.1 percentage points";
+  return `${rounded} percentage point${rounded === 1 ? "" : "s"}`;
+}
+
+/**
+ * One final metric, before and after.
+ *
+ * Two different sizes of change must not be confused. A share metric
+ * (accuracy and friends) moves in percentage points: 0.50 to 0.75 is "25
+ * percentage points", not "50%". Any other metric gets a relative change:
+ * "final loss improved 26% (0.42 → 0.31)" means 26% lower than before.
+ */
+export function describeFinal(name: string, from: number, to: number, unit?: Unit): Finding {
   const dir = direction(name, from, to);
+  const shown = (value: number) => `${fmt(value)}${unit ?? ""}`;
   if (dir === "same")
-    return { kind: "metric", text: `final ${name} unchanged at ${fmt(to)}.`, direction: dir };
+    return { kind: "metric", text: `final ${name} unchanged at ${shown(to)}.`, direction: dir };
   const verb =
     dir === "better"
       ? "improved"
@@ -172,9 +212,21 @@ export function describeFinal(name: string, from: number, to: number): Finding {
         ? to > from
           ? "rose"
           : "fell"
-        : lowerIsBetter(name)
+        : betterDirection(name) === "lower"
           ? "rose"
           : "dropped";
+  if (isShareMetric(name)) {
+    const scale = shareScale(from, to, unit);
+    const points =
+      scale === null
+        ? ""
+        : ` (${percentagePoints((to - from) * (scale === "fraction" ? 100 : 1))})`;
+    return {
+      kind: "metric",
+      text: `final ${name} ${verb} from ${shown(from)} to ${shown(to)}${points}.`,
+      direction: dir,
+    };
+  }
   const pct = percent(from, to);
   // From zero there is no percentage; say nothing rather than "slightly".
   // Past 1000% a percentage stops meaning anything; say how many times.
@@ -188,9 +240,15 @@ export function describeFinal(name: string, from: number, to: number): Finding {
           : ` ${pct}%`;
   return {
     kind: "metric",
-    text: `final ${name} ${verb}${amount} (${fmt(from)} → ${fmt(to)}).`,
+    text: `final ${name} ${verb}${amount} (${shown(from)} → ${shown(to)}).`,
     direction: dir,
   };
+}
+
+/** The unit a series was printed with in either run, when the record kept it. */
+function unitIn(name: string, a: RunRecord, b: RunRecord): Unit | undefined {
+  const find = (run: RunRecord) => run.series.find((s) => s.name === name)?.unit;
+  return find(b) ?? find(a);
 }
 
 function describeBest(a: RunRecord, b: RunRecord): Finding[] {
@@ -276,7 +334,7 @@ function metricFindings(a: RunRecord, b: RunRecord): { findings: Finding[]; rows
     const to = fb[name];
     if (from !== undefined && to !== undefined) {
       shared++;
-      const f = describeFinal(name, from, to);
+      const f = describeFinal(name, from, to, unitIn(name, a, b));
       if (f.direction === "same") identical++;
       else findings.push(f);
       rows.push({ name, a: from, b: to, delta: to - from, direction: f.direction ?? null });

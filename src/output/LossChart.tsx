@@ -31,6 +31,7 @@ import {
   repelLabels,
   robustRange,
   spacedTicks,
+  unitOf,
   valueTicks,
 } from "./chart";
 
@@ -92,6 +93,8 @@ export default function LossChart(props: {
   });
 
   const live = createMemo(() => groupLines(props.group));
+  /** `%` when the values were printed as percentages; every label then shows it. */
+  const unit = () => unitOf(live());
   const colourOf = (i: number) => `var(--sp-plot-series-${i % seriesCount()})`;
 
   /** Live lines in fixed colour order, then enabled previous runs behind them. */
@@ -133,14 +136,14 @@ export default function LossChart(props: {
       const hi = Math.max(...ys);
       range = { min: lo / 1.15, max: hi * 1.15, clipped: false };
     }
-    if (mode !== "log") range = boundedRange(props.group.metric, ys, range);
+    if (mode !== "log") range = boundedRange(props.group.metric, ys, range, unit());
     const yMin = range.min;
     const yMax = range.max;
     const offScale = ys.filter((v) => v < yMin || v > yMax).length;
     const labelW =
       Math.max(
         0,
-        ...live().map((s) => formatValue(s.points[s.points.length - 1]?.value ?? 0).length),
+        ...live().map((s) => formatValue(s.points[s.points.length - 1]?.value ?? 0, unit()).length),
       ) * CHAR_W;
     const right = PAD.right + labelW + 10;
     const x = linearScale([xMin, xMax], [PAD.left, w - right]);
@@ -285,7 +288,7 @@ export default function LossChart(props: {
                   text-anchor="end"
                   dominant-baseline="middle"
                 >
-                  {formatValue(tick)}
+                  {formatValue(tick, unit())}
                 </text>
               </g>
             )}
@@ -355,7 +358,7 @@ export default function LossChart(props: {
                       )}
                       style={{ fill: colourOf(i()) }}
                     >
-                      <title>{`${xLabel()} ${p.step} · ${formatValue(p.value)} (off-scale)`}</title>
+                      <title>{`${xLabel()} ${p.step} · ${formatValue(p.value, unit())} (off-scale)`}</title>
                     </path>
                   )}
                 </For>
@@ -375,7 +378,7 @@ export default function LossChart(props: {
                         y={layout().labelYs[i()] ?? layout().y(p().value)}
                         dominant-baseline="middle"
                       >
-                        {formatValue(p().value)}
+                        {formatValue(p().value, unit())}
                       </text>
                     </g>
                   )}
@@ -422,7 +425,7 @@ export default function LossChart(props: {
                 y={PAD.top}
                 w={layout().w}
                 text={`${xLabel()} ${hoverStep()} · ${hoverPoints()
-                  .map((hp) => `${hp.name} ${formatValue(hp.point.value)}`)
+                  .map((hp) => `${hp.name} ${formatValue(hp.point.value, unit())}`)
                   .join(" · ")}`}
               />
             </g>

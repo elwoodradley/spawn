@@ -70,3 +70,38 @@ export function summarize(items: readonly CheckItem[], running: boolean): string
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
+
+/** What a check actually ran: the facts behind every row in the panel. */
+export interface CheckContext {
+  /** Full path of the checked file. */
+  file: string;
+  /** Interpreter path, or null when none was selected. */
+  python: string | null;
+  pythonVersion: string | null;
+  /** The folder the file ran in, as the status bar words it (`hw/`). */
+  cwdLabel: string;
+  /** Where the tests ran when that is a different folder, else null. */
+  testsLabel: string | null;
+  /** True when unsaved changes were left out: the last saved version ran. */
+  savedOnly: boolean;
+}
+
+/**
+ * One plain sentence on what was verified: which file (as saved on disk),
+ * which Python, and in which folder. Facts only, so a student can compare
+ * them with what the course asks for.
+ */
+export function describeVerified(context: CheckContext): string {
+  const name = context.file.split(/[\\/]/).pop() ?? context.file;
+  if (!context.python) {
+    return `No Python Interpreter was selected, so ${name} was not run. Only the saved file's text was checked.`;
+  }
+  const version = context.pythonVersion ? `Python ${context.pythonVersion}` : "Python";
+  const what = context.savedOnly ? `the last saved version of ${name}` : `${name} as saved on disk`;
+  const tests = context.testsLabel ? ` Tests ran in ${context.testsLabel}.` : "";
+  return `Ran ${what} with ${version} (${context.python}) in ${context.cwdLabel}.${tests}`;
+}
+
+/** What a passing check does and does not show. One sentence, shown with every result. */
+export const CHECK_LIMITS =
+  "A passing check shows the file runs from a fresh start and its tests pass on this computer; it does not show the program is correct for other inputs.";

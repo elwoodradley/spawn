@@ -1,11 +1,18 @@
 /**
- * The words for the training health check. Every message must make sense to
- * someone in their first ML course without a search: it says what the curve
- * did, where, and the one most common reason. "Likely" findings state it;
- * "possible" ones say "may".
+ * The words for the training notes. Every message must make sense to someone
+ * in their first ML course without a search, and has two parts kept apart:
+ *
+ * 1. What the curve did and where. This is read off the printed numbers.
+ * 2. What that can mean, always worded as a possibility ("This can
+ *    indicate...", "may"). SPAWN sees numbers, not the model, so it never
+ *    states a cause as fact.
+ *
+ * A low point on a curve is only that. Nothing here says or implies that a
+ * model was saved there. Terms from one library (`requires_grad`) are left
+ * out or said in plain words.
  */
-import type { XUnit } from "./metrics";
-import { classify } from "./pairs";
+import type { Unit, XUnit } from "./metrics";
+import { classify, metricWordOf } from "./pairs";
 
 export type Confidence = "likely" | "possible";
 
@@ -45,24 +52,32 @@ export function fmt(value: number): string {
   return value.toExponential(1);
 }
 
+/**
+ * `since` is how many epochs or steps have passed since the lowest point.
+ * "Likely" states the rise; "possible" says it may be one. The explanation
+ * is a possibility either way.
+ */
 export function overfittingMessage(
   metric: string,
   unit: XUnit,
   bestStep: number,
   confidence: Confidence,
+  since = 0,
 ): string {
   const m = metricWord(metric);
-  if (confidence === "likely") {
-    return (
-      `Validation ${m} started rising ${at(unit, bestStep)} while training ${m} kept falling. ` +
-      `The model started memorizing instead of learning. The best version was ${at(unit, bestStep)}.`
-    );
-  }
+  const rise =
+    confidence === "likely"
+      ? since > 0
+        ? `has risen over the ${span(unit, since)} since`
+        : "has risen since"
+      : "may have started rising since";
   return (
-    `Validation ${m} may have started rising ${at(unit, bestStep)} while training ${m} kept falling. ` +
-    `This can mean the model is memorizing instead of learning. The best version so far was ${at(unit, bestStep)}.`
+    `Validation ${m} was lowest ${at(unit, bestStep)} and ${rise}, while training ${m} kept falling. ` +
+    `This can indicate overfitting: the model keeps fitting the training data more closely without getting better on data it has not seen.`
   );
 }
+
+const LOSS_WORD = /^(?:loss|losses|nll|cost)\d*$/;
 
 export function nonFiniteMessage(
   name: string,
@@ -72,10 +87,9 @@ export function nonFiniteMessage(
 ): string {
   const what = kind === "nan" ? "NaN (not a number)" : "infinite";
   const who = describeSeries(name);
-  const lossLike = /loss|nll|cost/i.test(name);
-  const why = lossLike
-    ? "The learning rate is probably too high."
-    : "Check for a division by zero or NaN values in the data.";
+  const why = LOSS_WORD.test(metricWordOf(name))
+    ? "This can happen when the learning rate is too high, or when the code divides by zero or takes the log of zero."
+    : "Possible causes are a division by zero or NaN values in the data.";
   return `${who} became ${what} ${at(unit, step)}. ${why}`;
 }
 
@@ -89,24 +103,24 @@ export function explodingMessage(
   const who = describeSeries(name);
   const factor = from > 0 ? Math.round(to / from) : 0;
   return (
-    `${who} is exploding: it went from ${fmt(from)} to ${fmt(to)} starting ${at(unit, step)}` +
-    `${factor > 0 ? ` (${factor}× its lowest value)` : ""}. The learning rate is probably too high.`
+    `${who} rose from ${fmt(from)} to ${fmt(to)} starting ${at(unit, step)}` +
+    `${factor > 0 ? ` (${factor}× its lowest value)` : ""}. This can happen when the learning rate is too high.`
   );
 }
 
+/** `within` is the largest relative change the check allows, as a fraction (0.01 is 1%). */
 export function stalledMessage(
   name: string,
   unit: XUnit,
   count: number,
   from: number,
   to: number,
-  confidence: Confidence,
+  within: number,
 ): string {
   const who = describeSeries(name);
-  const verb = confidence === "likely" ? "hasn't" : "has barely";
   return (
-    `${who} ${verb} meaningfully improved in ${span(unit, count)} (${fmt(from)} → ${fmt(to)}). ` +
-    `It may have finished learning (converged); if it is still too high, the learning rate may be too small.`
+    `${who} has changed by less than ${fmt(within * 100)}% over the last ${span(unit, count)} (${fmt(from)} → ${fmt(to)}). ` +
+    `The model may have finished learning (converged); if the value is still high, the learning rate may be too small.`
   );
 }
 
@@ -114,14 +128,26 @@ export function flatMessage(name: string, value: number, unit: XUnit, count: num
   const who = describeSeries(name);
   return (
     `${who} has stayed at exactly ${fmt(value)} for ${span(unit, count)}. ` +
-    `The model may not be training at all: check that the optimizer step runs every batch and that the parameters have requires_grad set.`
+    `This can mean the model's weights are not being updated: for example the optimizer step is not called in the loop, or the weights are frozen (excluded from training).`
   );
 }
 
-export function gapMessage(metric: string, train: number, val: number): string {
+/**
+ * `points` is the distance in percentage points: for values printed as
+ * fractions that is 100 × the difference, for percentages the difference.
+ */
+export function gapMessage(
+  metric: string,
+  train: number,
+  val: number,
+  points: number,
+  unit?: Unit,
+): string {
   const m = metricWord(metric);
+  const shown = (value: number) => `${fmt(value)}${unit ?? ""}`;
+  const apart = `${fmt(Math.round(points * 10) / 10)} percentage point${Math.round(points * 10) === 10 ? "" : "s"} apart`;
   return (
-    `Training ${m} is ${fmt(train)} but validation ${m} is ${fmt(val)}. ` +
-    `The model may be overfitting, or the validation set may differ from the training data.`
+    `Training ${m} is ${shown(train)} and validation ${m} is ${shown(val)}, ${apart}. ` +
+    `This can indicate overfitting, or a validation set that differs from the training data.`
   );
 }

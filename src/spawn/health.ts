@@ -1,12 +1,17 @@
 /**
- * A check-engine light for training. Reads the metric series the Metrics
- * panel already parses and says, in plain words, what the curves show:
- * overfitting, a loss that became NaN or exploded, a loss that stalled or
- * never moved, a large train/val gap. Pure: no Solid, no DOM.
+ * Training notes. Reads the metric series the Metrics panel already parses
+ * and says, in plain words, what the curves did: validation loss turning
+ * upward while training loss falls, a loss that became NaN or rose tenfold,
+ * a loss that stopped changing or never moved, a large train/val gap. Each
+ * note is an observation about the printed numbers followed by what it can
+ * mean; none of them is a diagnosis (the words live in `healthText.ts`).
+ * Pure: no Solid, no DOM.
  *
  * Every check is O(n) per series and tuned to stay quiet, because a false
- * alarm costs more trust than a missed one: each needs enough points, a
- * change well above the noise, and says "may" when it is not sure.
+ * alarm costs more trust than a missed one: each needs enough points and a
+ * change well above the noise. Names are tested on the word that names the
+ * metric (`metricWordOf`), so `error_count` or `account` are never treated
+ * as a loss or an accuracy.
  */
 import {
   explodingMessage,
@@ -19,7 +24,14 @@ import {
 } from "./healthText";
 import { argmin, indexAtStep, mean, noiseLevel, smooth, values, windowFor } from "./healthMath";
 import type { NonFinite, Series, XUnit } from "./metrics";
-import { classify, groupLines, groupSeries, type ChartGroup } from "./pairs";
+import {
+  classify,
+  groupLines,
+  groupSeries,
+  isShareMetric,
+  metricWordOf,
+  type ChartGroup,
+} from "./pairs";
 
 export type { Confidence } from "./healthText";
 export type FindingKind = "overfitting" | "nan" | "inf" | "exploding" | "stalled" | "flat" | "gap";
@@ -55,10 +67,10 @@ export const THRESHOLDS = {
   gap: { minPoints: 10, window: 5, minGap: 0.25 },
 } as const;
 
-const LOSS_LIKE = /loss|nll|cost|error|err$/i;
+/** Tested on the word that names the metric: `val_loss` → `loss`, `error_count` → `count`. */
+const LOSS_LIKE = /^(?:loss|losses|nll|cost|error|err)\d*$/;
 /** Names that mean a training loss whatever else the program prints. */
-const SURELY_LOSS = /loss|nll/i;
-const BOUNDED = /acc|accuracy|precision|recall|f1|auc|iou|dice/i;
+const SURELY_LOSS = /^(?:loss|losses|nll)\d*$/;
 const ORDER: Record<FindingKind, number> = {
   nan: 0,
   inf: 0,
@@ -77,7 +89,8 @@ export function analyzeHealth(input: HealthInput): Finding[] {
   // run looks like training: it printed epochs or steps.
   const training = unit !== "sample";
   for (const group of groupSeries(input.series)) {
-    if (LOSS_LIKE.test(group.metric) && (training || SURELY_LOSS.test(group.metric))) {
+    const word = metricWordOf(group.metric);
+    if (LOSS_LIKE.test(word) && (training || SURELY_LOSS.test(word))) {
       const over = overfitting(group, unit);
       if (over) out.push(over);
       for (const s of groupLines(group)) {
@@ -94,7 +107,7 @@ export function analyzeHealth(input: HealthInput): Finding[] {
           if (stuck) out.push(stuck);
         }
       }
-    } else if (BOUNDED.test(group.metric)) {
+    } else if (isShareMetric(group.metric)) {
       const wide = gap(group);
       if (wide) out.push(wide);
     }
@@ -139,7 +152,13 @@ function overfitting(group: ChartGroup, unit: XUnit): Finding | null {
     kind: "overfitting",
     severity: "warn",
     step: bestStep,
-    message: overfittingMessage(group.metric, unit, bestStep, confidence),
+    message: overfittingMessage(
+      group.metric,
+      unit,
+      bestStep,
+      confidence,
+      Math.max(0, (val.points[n - 1]?.step ?? bestStep) - bestStep),
+    ),
     confidence,
     label: "val rising",
   };
@@ -213,7 +232,14 @@ function stalled(metric: string, s: Series, unit: XUnit): Finding | null {
     kind: "stalled",
     severity: "info",
     step: startStep,
-    message: stalledMessage(s.name, unit, count, from, to, confidence),
+    message: stalledMessage(
+      s.name,
+      unit,
+      count,
+      from,
+      to,
+      confidence === "likely" ? T.likelyChange : T.maxChange,
+    ),
     confidence,
     label: "no change",
   };
@@ -253,9 +279,12 @@ function gap(group: ChartGroup): Finding | null {
   if (train.points.length < T.minPoints || val.points.length < T.minPoints) return null;
   const a = mean(values(train.points.slice(-T.window)));
   const b = mean(values(val.points.slice(-T.window)));
-  // Percentages (99.0 vs 60.0) get the same threshold scaled up.
-  const scale = Math.max(a, b) > 1.5 ? 100 : 1;
+  // Percentages (99.0 vs 60.0, or printed with a % sign) get the same
+  // threshold scaled up. Either way the gap is a number of percentage points.
+  const unit = train.unit ?? val.unit;
+  const scale = unit === "%" || Math.max(a, b) > 1.5 ? 100 : 1;
   if (a - b < T.minGap * scale) return null;
+  const points = (a - b) * (100 / scale);
   const step = val.points[val.points.length - 1]?.step ?? 0;
   return {
     id: `gap:${val.name}`,
@@ -264,9 +293,9 @@ function gap(group: ChartGroup): Finding | null {
     kind: "gap",
     severity: "warn",
     step,
-    message: gapMessage(group.metric, a, b),
+    message: gapMessage(group.metric, a, b, points, unit),
     confidence: "possible",
-    label: `gap ${scale === 1 ? (a - b).toFixed(2) : `${(a - b).toFixed(0)}%`}`,
+    label: `gap ${scale === 1 ? (a - b).toFixed(2) : `${points.toFixed(0)} points`}`,
   };
 }
 

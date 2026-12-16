@@ -100,7 +100,7 @@ describe("quiet on healthy runs", () => {
 });
 
 describe("overfitting", () => {
-  it("names the epoch validation loss turned and that the best model was there", () => {
+  it("names the epoch validation loss was lowest, then what that can mean", () => {
     const found = analyzeHealth({ series: overfitRun(40), xUnit: "epoch" });
     expect(found).toHaveLength(1);
     const f = found[0] as Finding;
@@ -112,9 +112,12 @@ describe("overfitting", () => {
     expect(f.step).toBeGreaterThanOrEqual(12);
     expect(f.step).toBeLessThanOrEqual(16);
     expect(f.message).toBe(
-      `Validation loss started rising at epoch ${f.step} while training loss kept falling. ` +
-        `The model started memorizing instead of learning. The best version was at epoch ${f.step}.`,
+      `Validation loss was lowest at epoch ${f.step} and has risen over the ${40 - f.step} epochs since, ` +
+        `while training loss kept falling. This can indicate overfitting: the model keeps fitting ` +
+        `the training data more closely without getting better on data it has not seen.`,
     );
+    // A low point on the curve is not a saved model.
+    expect(f.message).not.toMatch(/best|saved|checkpoint/i);
     expect(f.id).toBe("overfitting:val_loss");
   });
 
@@ -129,6 +132,8 @@ describe("overfitting", () => {
     expect(f?.kind).toBe("overfitting");
     expect(f?.confidence).toBe("possible");
     expect(f?.message).toContain("may have started rising");
+    expect(f?.message).toMatch(/^Validation loss was lowest at epoch \d+ and may have started/);
+    expect(f?.message).toContain("This can indicate overfitting");
   });
 
   it("is not overfitting when training loss rises too", () => {
@@ -169,7 +174,8 @@ describe("NaN and infinity", () => {
       label: "NaN",
     });
     expect(found[0]?.message).toBe(
-      "Loss became NaN (not a number) at epoch 40. The learning rate is probably too high.",
+      "Loss became NaN (not a number) at epoch 40. This can happen when the learning rate is " +
+        "too high, or when the code divides by zero or takes the log of zero.",
     );
   });
 
@@ -181,7 +187,7 @@ describe("NaN and infinity", () => {
     });
     expect(found[0]?.metric).toBe("acc");
     expect(found[0]?.message).toBe(
-      "Validation accuracy became infinite at step 3. Check for a division by zero or NaN values in the data.",
+      "Validation accuracy became infinite at step 3. Possible causes are a division by zero or NaN values in the data.",
     );
   });
 });
@@ -197,10 +203,8 @@ describe("exploding loss", () => {
     expect(f.kind).toBe("exploding");
     expect(f.step).toBe(23);
     expect(f.confidence).toBe("likely");
-    expect(f.message).toMatch(
-      /^Loss is exploding: it went from 0\.15\d? to \d+ starting at epoch 23/,
-    );
-    expect(f.message).toContain("The learning rate is probably too high.");
+    expect(f.message).toMatch(/^Loss rose from 0\.15\d? to \d+ starting at epoch 23/);
+    expect(f.message).toContain("This can happen when the learning rate is too high.");
   });
 
   it("waits for the fifth point", () => {
@@ -230,9 +234,9 @@ describe("stalled and flat", () => {
     expect(f.confidence).toBe("likely");
     expect(f.step).toBe(51);
     expect(f.message).toMatch(
-      /^Loss hasn't meaningfully improved in 49 epochs \(0\.25 → 0\.25\)\./,
+      /^Loss has changed by less than 0\.2% over the last 49 epochs \(0\.25 → 0\.25\)\./,
     );
-    expect(f.message).toContain("converged");
+    expect(f.message).toContain("may have finished learning (converged)");
   });
 
   it("needs a long enough run", () => {
@@ -249,8 +253,9 @@ describe("stalled and flat", () => {
     const found = analyzeHealth({ series: [loss], xUnit: "epoch" });
     expect(kinds(found)).toEqual(["flat"]);
     expect(found[0]?.message).toBe(
-      "Loss has stayed at exactly 0.693 for 19 epochs. The model may not be training at all: " +
-        "check that the optimizer step runs every batch and that the parameters have requires_grad set.",
+      "Loss has stayed at exactly 0.693 for 19 epochs. This can mean the model's weights are " +
+        "not being updated: for example the optimizer step is not called in the loop, or the " +
+        "weights are frozen (excluded from training).",
     );
   });
 
@@ -268,8 +273,8 @@ describe("train/val gap", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ kind: "gap", metric: "acc", severity: "warn" });
     expect(found[0]?.message).toBe(
-      "Training accuracy is 0.99 but validation accuracy is 0.6. " +
-        "The model may be overfitting, or the validation set may differ from the training data.",
+      "Training accuracy is 0.99 and validation accuracy is 0.6, 39 percentage points apart. " +
+        "This can indicate overfitting, or a validation set that differs from the training data.",
     );
     expect(found[0]?.label).toBe("gap 0.39");
   });
@@ -279,6 +284,20 @@ describe("train/val gap", () => {
       series: [series("acc", () => 99, 12), series("val_acc", () => 60, 12)],
     });
     expect(kinds(pct)).toEqual(["gap"]);
+    // A difference between two percentages is in percentage points, not percent.
+    expect(pct[0]?.label).toBe("gap 39 points");
+    expect(pct[0]?.message).toContain(
+      "Training accuracy is 99 and validation accuracy is 60, 39 percentage points apart.",
+    );
+    const signed = analyzeHealth({
+      series: [
+        { ...series("Train Accuracy", () => 99, 12), unit: "%" },
+        { ...series("Val Accuracy", () => 60, 12), unit: "%" },
+      ],
+    });
+    expect(signed[0]?.message).toContain(
+      "Training accuracy is 99% and validation accuracy is 60%, 39 percentage points apart.",
+    );
     const modest = analyzeHealth({
       series: [series("acc", () => 0.9, 12), series("val_acc", () => 0.8, 12)],
     });
@@ -330,5 +349,67 @@ describe("programs that are not training anything", () => {
   it("always treats a series called loss as a loss", () => {
     const loss = series("loss", () => 0.7, 20);
     expect(analyzeHealth({ series: [loss] }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("names that only contain a metric word", () => {
+  it("does not read error_count or lossless as a loss, even in a run with epochs", () => {
+    const count = series("error_count", () => 0, 20);
+    const lossless = series("lossless", () => 1, 20);
+    expect(analyzeHealth({ series: [count, lossless], xUnit: "epoch" })).toEqual([]);
+  });
+
+  it("does not read train/val account as an accuracy gap", () => {
+    const found = analyzeHealth({
+      series: [series("train_account", () => 0.99, 12), series("val_account", () => 0.2, 12)],
+      xUnit: "epoch",
+    });
+    expect(found).toEqual([]);
+  });
+});
+
+describe("wording", () => {
+  const everything = [
+    ...analyzeHealth({ series: overfitRun(40), xUnit: "epoch" }),
+    ...analyzeHealth({
+      series: [series("loss", () => 0.6931, 20)],
+      nonFinite: [
+        { name: "loss", step: 41, kind: "nan" },
+        { name: "val_acc", step: 3, kind: "inf" },
+      ],
+      xUnit: "epoch",
+    }),
+    ...analyzeHealth({
+      series: [series("loss", (e) => (e <= 20 ? 0.1 + 1 / e : 0.1 * 3 ** (e - 20)), 27)],
+      xUnit: "epoch",
+    }),
+    ...analyzeHealth({
+      series: [series("train_acc", () => 0.99, 20), series("val_acc", () => 0.6, 20)],
+    }),
+  ];
+
+  it("covers every kind of note but stalled (tested above)", () => {
+    expect(new Set(kinds(everything))).toEqual(
+      new Set(["overfitting", "flat", "nan", "inf", "exploding", "gap"]),
+    );
+  });
+
+  it("starts with what was observed and marks every explanation as a possibility", () => {
+    for (const f of everything) {
+      const [observation, ...rest] = f.message.split(". ");
+      expect(observation, f.kind).toMatch(/^(Validation|Training|Loss) /);
+      expect(observation, f.kind).not.toMatch(/\b(can|may|might|probably|because)\b/);
+      expect(rest.join(". "), f.kind).toMatch(
+        /^(This can (indicate|happen|mean)|Possible causes are) /,
+      );
+    }
+  });
+
+  it("never states a cause as fact, claims a saved model, or uses library jargon", () => {
+    for (const f of everything) {
+      expect(f.message, f.kind).not.toMatch(
+        /probably|memoriz|best (version|model)|saved|checkpoint|requires_grad|is exploding/i,
+      );
+    }
   });
 });

@@ -14,7 +14,7 @@ import { brood } from "../app/state";
 import { dirtyPaths, saveAllDirty } from "../editor/documents";
 import { interpreterInfo, selectedCandidate, selectedInterpreter } from "../env/store";
 import { dirName, joinPath, listDir, pathExists, readText } from "../ipc";
-import { summarize, type CheckItem } from "./model";
+import { summarize, type CheckContext, type CheckItem } from "./model";
 import { runToCompletion } from "./process";
 import { runChecks, type CheckPorts } from "./sequence";
 
@@ -29,7 +29,13 @@ const [checkedFile, setCheckedFile] = createSignal<string | null>(null);
  */
 const [checkedSavedOnly, setCheckedSavedOnly] = createSignal(false);
 
-export { checkItems, checkStatus, checkedFile, checkedSavedOnly };
+/**
+ * What the current results were produced with: the interpreter, the folder
+ * and whether unsaved changes were left out. Null until a check has started.
+ */
+const [checkedContext, setCheckedContext] = createSignal<CheckContext | null>(null);
+
+export { checkItems, checkStatus, checkedContext, checkedFile, checkedSavedOnly };
 
 export const checkSummary = () => summarize(checkItems(), checkStatus() === "running");
 
@@ -55,6 +61,7 @@ export async function runCheck(file: string): Promise<void> {
   const { signal } = controller;
   setCheckItems([]);
   setCheckedFile(file);
+  setCheckedContext(null);
 
   try {
     // Same rule as Run (F5): save first only when the setting says so. With
@@ -66,7 +73,21 @@ export async function runCheck(file: string): Promise<void> {
     } else {
       setCheckedSavedOnly(dirtyPaths().size > 0);
     }
-    await runChecks(checkPorts(file, signal));
+    const ports = checkPorts(file, signal);
+    // Recorded from the same ports the checks use, so the panel cannot
+    // describe a different Python or folder than the one that ran.
+    setCheckedContext({
+      file,
+      python: ports.python,
+      pythonVersion: ports.pythonVersion,
+      cwdLabel: ports.cwdLabel,
+      testsLabel:
+        ports.root && ports.root !== ports.cwd
+          ? describeWorkingDirectory(ports.root, ports.root)
+          : null,
+      savedOnly: checkedSavedOnly(),
+    });
+    await runChecks(ports);
   } finally {
     if (signal.aborted) {
       setCheckItems((items) => items.filter((i) => i.state !== "running"));

@@ -74,7 +74,10 @@ describe("parseTestSummary", () => {
       failed: 1,
       errors: 0,
       skipped: 0,
+      xfailed: 0,
+      xpassed: 0,
       total: 5,
+      collectionErrors: 0,
     });
     expect(parseTestSummary("\x1b[32m======= 12 passed in 1.00s =======\x1b[0m")?.total).toBe(12);
     expect(parseTestSummary("== 1 error in 0.1s ==")).toEqual({
@@ -82,7 +85,10 @@ describe("parseTestSummary", () => {
       failed: 0,
       errors: 1,
       skipped: 0,
+      xfailed: 0,
+      xpassed: 0,
       total: 1,
+      collectionErrors: 0,
     });
   });
 
@@ -101,7 +107,10 @@ describe("parseTestSummary", () => {
       failed: 1,
       errors: 0,
       skipped: 0,
+      xfailed: 0,
+      xpassed: 0,
       total: 2,
+      collectionErrors: 0,
     });
     expect(parseTestSummary(".   [100%]\n12 passed, 1 warning in 0.30s\n")?.total).toBe(12);
     expect(parseTestSummary("\nno tests ran in 0.01s\n")?.total).toBe(0);
@@ -113,14 +122,20 @@ describe("parseTestSummary", () => {
       failed: 0,
       errors: 0,
       skipped: 0,
+      xfailed: 0,
+      xpassed: 0,
       total: 3,
+      collectionErrors: 0,
     });
     expect(parseTestSummary("Ran 12 tests in 0.5s\n\nFAILED (failures=2, errors=1)")).toEqual({
       passed: 9,
       failed: 2,
       errors: 1,
       skipped: 0,
+      xfailed: 0,
+      xpassed: 0,
       total: 12,
+      collectionErrors: 0,
     });
     expect(parseTestSummary("Ran 1 test in 0.0s\n\nOK (skipped=1)")?.passed).toBe(0);
     expect(parseTestSummary("nothing here")).toBeNull();

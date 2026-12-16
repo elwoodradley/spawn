@@ -7,6 +7,7 @@ import {
   extractAssignments,
   fmt,
   orderPair,
+  percentagePoints,
   settingChanges,
   stripComment,
 } from "./compare";
@@ -112,7 +113,7 @@ describe("fmt and describeFinal", () => {
   it("writes drops, rises and improvements in words", () => {
     expect(describeFinal("val_acc", 0.91, 0.84)).toEqual({
       kind: "metric",
-      text: "final val_acc dropped 8% (0.91 → 0.84).",
+      text: "final val_acc dropped from 0.91 to 0.84 (7 percentage points).",
       direction: "worse",
     });
     expect(describeFinal("loss", 0.42, 0.31).text).toBe("final loss improved 26% (0.42 → 0.31).");
@@ -125,7 +126,10 @@ describe("fmt and describeFinal", () => {
       direction: "same",
     });
     expect(describeFinal("acc", 0.9, 0.901).text).toBe(
-      "final acc improved slightly (0.9 → 0.901).",
+      "final acc improved from 0.9 to 0.901 (0.1 percentage points).",
+    );
+    expect(describeFinal("loss", 0.9, 0.899).text).toBe(
+      "final loss improved slightly (0.9 → 0.899).",
     );
   });
 
@@ -147,7 +151,109 @@ describe("fmt and describeFinal", () => {
   });
 
   it("gives no percentage for a change from zero", () => {
-    expect(describeFinal("val_acc", 0, 0.5).text).toBe("final val_acc improved (0 → 0.5).");
+    expect(describeFinal("val_loss", 0, 0.5).text).toBe("final val_loss rose (0 → 0.5).");
+    expect(describeFinal("val_acc", 0, 0.5).text).toBe(
+      "final val_acc improved from 0 to 0.5 (50 percentage points).",
+    );
+  });
+});
+
+describe("percentage points and percentage change", () => {
+  it("gives a share metric's change in percentage points, never as a percent", () => {
+    // 0.50 → 0.75 is 25 points; "50%" would be the relative change.
+    expect(describeFinal("val_acc", 0.5, 0.75)).toEqual({
+      kind: "metric",
+      text: "final val_acc improved from 0.5 to 0.75 (25 percentage points).",
+      direction: "better",
+    });
+    expect(describeFinal("Val Accuracy", 0.8, 0.79).text).toBe(
+      "final Val Accuracy dropped from 0.8 to 0.79 (1 percentage point).",
+    );
+    expect(describeFinal("recall", 0.5, 0.5004).text).toBe(
+      "final recall improved from 0.5 to 0.5 (less than 0.1 percentage points).",
+    );
+    expect(percentagePoints(-12.4)).toBe("12 percentage points");
+  });
+
+  it("keeps the percent sign of a metric that was printed with one", () => {
+    expect(describeFinal("Accuracy", 89.5, 92.5, "%").text).toBe(
+      "final Accuracy improved from 89.5% to 92.5% (3 percentage points).",
+    );
+    expect(describeFinal("Accuracy", 92.5, 92.5, "%").text).toBe(
+      "final Accuracy unchanged at 92.5%.",
+    );
+    // Printed as 0–100 without a sign: still points, and no sign is invented.
+    expect(describeFinal("acc", 80, 90).text).toBe(
+      "final acc improved from 80 to 90 (10 percentage points).",
+    );
+  });
+
+  it("reads the unit from the runs when their series kept it", () => {
+    const series = (value: number) => [
+      { name: "Accuracy", unit: "%" as const, points: [{ step: 1, value }] },
+    ];
+    const a = run({ id: 1, startedAt: 1, finals: { Accuracy: 89.5 }, series: series(89.5) });
+    const b = run({ id: 2, startedAt: 2, finals: { Accuracy: 92.5 }, series: series(92.5) });
+    expect(compareRuns(a, b).findings.map((f) => f.text)).toContain(
+      "final Accuracy improved from 89.5% to 92.5% (3 percentage points).",
+    );
+  });
+
+  it("gives no amount when the two runs do not share a scale", () => {
+    expect(describeFinal("acc", 0.9, 91).text).toBe("final acc improved from 0.9 to 91.");
+  });
+
+  it("gives an unbounded metric a relative change", () => {
+    expect(describeFinal("val_loss", 0.5, 0.75).text).toBe("final val_loss rose 50% (0.5 → 0.75).");
+    expect(describeFinal("f1_score", 0.8, 0.7).text).toBe(
+      "final f1_score dropped from 0.8 to 0.7 (10 percentage points).",
+    );
+    expect(describeFinal("reward", 10, 15).text).toBe("final reward improved 50% (10 → 15).");
+  });
+});
+
+describe("which names are better or worse", () => {
+  it("colours a name only when the word that names the metric says so", () => {
+    for (const name of [
+      "account",
+      "mapping",
+      "error_count",
+      "accumulated",
+      "lossless",
+      "scoreboard",
+    ]) {
+      expect(describeFinal(name, 1, 2).direction, name).toBe("changed");
+      expect(describeFinal(name, 2, 1).direction, name).toBe("changed");
+    }
+    expect(describeFinal("account", 10, 15).text).toBe("final account rose 50% (10 → 15).");
+  });
+
+  it("still recognises the usual spellings", () => {
+    for (const name of [
+      "loss",
+      "val_loss",
+      "Train Loss",
+      "valLoss",
+      "loss_avg",
+      "error_rate",
+      "mse",
+      "test_error",
+      "val/nll",
+    ]) {
+      expect(describeFinal(name, 2, 1).direction, name).toBe("better");
+    }
+    for (const name of [
+      "acc",
+      "val_acc",
+      "Val Accuracy",
+      "f1_score",
+      "top1",
+      "mAP",
+      "episode_reward",
+      "accuracy_avg",
+    ]) {
+      expect(describeFinal(name, 0.1, 0.2).direction, name).toBe("better");
+    }
   });
 });
 
@@ -181,7 +287,7 @@ describe("compareRuns", () => {
       "Learning rate went 0.01 → 0.1.",
       "extra was only printed in run #2.",
       "final loss improved 26% (0.42 → 0.31).",
-      "final val_acc dropped 8% (0.91 → 0.84).",
+      "final val_acc dropped from 0.91 to 0.84 (7 percentage points).",
       "best val_acc got worse: 0.93 at epoch 7 → 0.88 at epoch 3.",
     ]);
     expect(c.rows).toEqual([

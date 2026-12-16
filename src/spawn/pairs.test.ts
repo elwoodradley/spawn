@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { MetricsModel, type Series } from "./metrics";
-import { classify, groupLines, groupSeries, reuseGroups } from "./pairs";
+import {
+  betterDirection,
+  classify,
+  groupLines,
+  groupSeries,
+  isShareMetric,
+  metricWordOf,
+  nameParts,
+  reuseGroups,
+} from "./pairs";
 
 const s = (name: string): Series => ({ name, points: [{ step: 1, value: 1 }] });
 
@@ -103,5 +112,58 @@ describe("reuseGroups", () => {
     const after = reuseGroups(before, groupSeries([loss, s("val_loss")]));
     expect(after[0]).not.toBe(before[0]);
     expect(after[0]?.val?.name).toBe("val_loss");
+  });
+});
+
+describe("names printed as words", () => {
+  it("classifies a side word followed by a space", () => {
+    expect(classify("Train Loss")).toEqual({ side: "train", metric: "Loss" });
+    expect(classify("Val Loss")).toEqual({ side: "val", metric: "Loss" });
+    expect(classify("Validation Accuracy")).toEqual({ side: "val", metric: "Accuracy" });
+    expect(classify("loss val")).toEqual({ side: "val", metric: "loss" });
+  });
+
+  it("pairs Train Loss with Val Loss, whatever the capitals", () => {
+    const [g, ...rest] = groupSeries([s("Val Loss"), s("train loss")]);
+    expect(rest).toEqual([]);
+    expect(g?.train?.name).toBe("train loss");
+    expect(g?.val?.name).toBe("Val Loss");
+  });
+});
+
+describe("the word that names a metric", () => {
+  it("splits names at separators, spaces and camelCase", () => {
+    expect(nameParts("val/top1_acc")).toEqual(["val", "top1", "acc"]);
+    expect(nameParts("Train Loss")).toEqual(["train", "loss"]);
+    expect(nameParts("valLoss")).toEqual(["val", "loss"]);
+  });
+
+  it("is the last part once affixes and qualifiers are gone", () => {
+    expect(metricWordOf("val_loss")).toBe("loss");
+    expect(metricWordOf("loss_avg")).toBe("loss");
+    expect(metricWordOf("error_rate")).toBe("error");
+    expect(metricWordOf("val_mAP")).toBe("map");
+    expect(metricWordOf("error_count")).toBe("count");
+    expect(metricWordOf("account")).toBe("account");
+    expect(metricWordOf("mapping")).toBe("mapping");
+  });
+
+  it("says which way is better only for a real metric word", () => {
+    expect(betterDirection("val_loss")).toBe("lower");
+    expect(betterDirection("rmse")).toBe("lower");
+    expect(betterDirection("Val Accuracy")).toBe("higher");
+    expect(betterDirection("f1_score")).toBe("higher");
+    for (const name of ["account", "mapping", "error_count", "lr", "errors", "accumulated"]) {
+      expect(betterDirection(name), name).toBeNull();
+    }
+  });
+
+  it("knows which metrics are a share of something", () => {
+    for (const name of ["acc", "val_acc", "Val Accuracy", "f1_score", "recall", "top5", "mAP"]) {
+      expect(isShareMetric(name), name).toBe(true);
+    }
+    for (const name of ["loss", "score", "reward", "account", "mapping", "accumulated"]) {
+      expect(isShareMetric(name), name).toBe(false);
+    }
   });
 });

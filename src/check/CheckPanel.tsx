@@ -1,5 +1,6 @@
 /**
- * The Check tab: a summary line, then one row per check with a
+ * The Check tab: a summary line, what was run (file, Python, folder) and
+ * what a pass does not show, then one row per check with a
  * traffic-light icon, a plain-language title, an optional hint, a jump to
  * the offending line, per-path rows and the raw output behind a toggle.
  */
@@ -10,12 +11,14 @@ import { chordLabel } from "../app/keybindings";
 import { activeFilePath, openFile } from "../app/state";
 import { baseName } from "../ipc";
 import "./CheckPanel.css";
+import { CHECK_LIMITS, describeVerified } from "./model";
 import type { CheckItem, CheckRow, CheckState } from "./model";
 import {
   cancelCheck,
   checkItems,
   checkStatus,
   checkSummary,
+  checkedContext,
   checkedFile,
   checkedSavedOnly,
 } from "./runner";
@@ -168,6 +171,13 @@ export default function CheckPanel() {
           </div>
         }
       >
+        <Show when={checkedContext()}>
+          {(context) => (
+            <p class="sp-check__verified">
+              {describeVerified(context())} <span class="sp-check__limits">{CHECK_LIMITS}</span>
+            </p>
+          )}
+        </Show>
         <ul class="sp-check__list">
           <For each={checkItems()}>{(item) => <Item item={item} />}</For>
         </ul>

@@ -1,25 +1,27 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatBytes,
-  formatDuration,
-  formatRate,
-  formatValue,
   alignSeries,
   boundedRange,
-  gapPath,
-  integerTicks,
-  linearScale,
-  linePath,
   clampUnit,
   fitRange,
+  formatBytes,
+  formatDuration,
+  formatGap,
+  formatRate,
+  formatValue,
+  gapPath,
+  integerTicks,
   isBoundedMetric,
+  linearScale,
+  linePath,
   logTicks,
   nearestIndex,
   niceTicks,
   repelLabels,
   robustRange,
   spacedTicks,
+  unitOf,
   valueTicks,
   xAxisTicks,
 } from "./chart";
@@ -310,5 +312,42 @@ describe("niceTicks on a range only a rounding error wide", () => {
   it("never returns more ticks than an axis can show", () => {
     expect(niceTicks(0.3, 0.30000000000000004).length).toBeLessThanOrEqual(50);
     expect(valueTicks(0.9999999999999999, 1).length).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("units", () => {
+  it("puts the percent sign back on a value printed with one", () => {
+    expect(formatValue(92.5, "%")).toBe("92.5%");
+    expect(formatValue(100, "%")).toBe("100%");
+    expect(formatValue(0, "%")).toBe("0%");
+    expect(formatValue(Number.NaN, "%")).toBe("–");
+    // No unit, no sign: a fraction stays a fraction.
+    expect(formatValue(0.925)).toBe("0.925");
+  });
+
+  it("takes a chart's unit from its series", () => {
+    expect(unitOf([{}, { unit: "%" }])).toBe("%");
+    expect(unitOf([{}, {}])).toBeUndefined();
+  });
+
+  it("writes a gap between two percentages in points, not percent", () => {
+    expect(formatGap(-3.5, "%")).toBe("-3.5 points");
+    expect(formatGap(2, "%")).toBe("+2 points");
+    expect(formatGap(0.09)).toBe("+0.09");
+  });
+
+  it("keeps a percentage accuracy axis inside 0% to 100%", () => {
+    const range = { min: 88, max: 101.2, clipped: false };
+    expect(boundedRange("Accuracy", [90, 99.5], range, "%")).toEqual({
+      min: 88,
+      max: 100,
+      clipped: false,
+    });
+    expect(boundedRange("Accuracy", [0, 50], { min: -5, max: 55, clipped: false }, "%").min).toBe(
+      0,
+    );
+    // Out of bounds, or not a bounded metric: left alone.
+    expect(boundedRange("Accuracy", [90, 120], range, "%")).toEqual(range);
+    expect(boundedRange("Growth", [90, 99.5], range, "%")).toEqual(range);
   });
 });

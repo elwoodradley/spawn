@@ -28,9 +28,20 @@ export function hasCurve(series: ReadonlyArray<{ points: readonly unknown[] }>):
   return series.some((s) => s.points.length >= CURVE_MIN_POINTS);
 }
 
+/**
+ * Units. A value is stored exactly as it was printed, never rescaled:
+ * `Accuracy: 92.5%` is the point 92.5 on a series with `unit: "%"`, and
+ * `acc: 0.925` is the point 0.925 on a series with no unit. Charts and
+ * legends append the unit to every value they show (`formatValue(v, unit)`),
+ * so a percentage stays a percentage from the printed line to the axis.
+ */
+export type Unit = "%";
+
 export interface Series {
   name: string;
   points: Point[];
+  /** Set when the values were printed with a percent sign. */
+  unit?: Unit;
 }
 
 /**
@@ -86,42 +97,67 @@ const MAX_NAME = 24;
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)`;
 /**
- * What may not follow a value: more of a word or number, a percent, a clock
- * (`12:30`), a fraction, or a dash (a date `2024-01-05`, a range `1-10`).
+ * What may follow a value: an optional percent sign (captured: it is the
+ * unit), then no more of a word or number, no clock (`12:30`), no fraction,
+ * and no dash (a date `2024-01-05`, a range `1-10`).
  */
-const END = String.raw`(?![\w.%:/-])`;
+const END = String.raw`(%?)(?![\w.%:/-])`;
+/** Which data a value was measured on, written as its own word: `Train Loss`, `val acc`. */
+const SIDE = String.raw`(?:train|training|val|valid|validation|dev|test)`;
 /**
- * `name: 1.23` / `name=1.23`, names of 2 to 24 chars of word, dot, slash,
- * dash. Single letters (`w=1.4`, `b=-0.1`) are almost never metrics.
+ * A name of `min + 1` to 24 chars of word, dot, slash, dash, optionally
+ * led by a side word and a space. Single letters (`w=1.4`, `b=-0.1`) are
+ * almost never metrics, so the `name: value` form asks for two characters.
  */
-const PAIR = new RegExp(
-  String.raw`(?<![\w./-])([A-Za-z_][\w./-]{1,${MAX_NAME - 1}})\s*[:=]\s*${NUMBER}${END}`,
-  "g",
-);
+const nameOf = (min: number) =>
+  String.raw`(?<![\w./-])((?:${SIDE}\s+)?[A-Za-z_][\w./-]{${min},${MAX_NAME - 1}})`;
+/** `name: 1.23` / `name=1.23` / `Val Loss: 0.61` / `Accuracy: 92.5%`. */
+const PAIR = new RegExp(String.raw`${nameOf(1)}\s*[:=]\s*${NUMBER}${END}`, "gi");
 /** `train_loss 0.234`: space-separated, only for names that read as metrics. */
-const SPACE_PAIR = new RegExp(
-  String.raw`(?<![\w./-])([A-Za-z_][\w./-]{0,${MAX_NAME - 1}})\s+${NUMBER}${END}`,
-  "g",
-);
+const SPACE_PAIR = new RegExp(String.raw`${nameOf(0)}\s+${NUMBER}${END}`, "gi");
+const SIDE_AND_NAME = new RegExp(String.raw`^(${SIDE})\s+(.+)$`, "i");
 /** One part of a name that reads as a metric: `loss`, `acc1`, `Loss` in `valLoss`. */
 const METRIC_PART =
   /^(?:loss(?:es)?|acc(?:uracy)?|lr|err(?:ors?)?|scores?|f1|auc|ppl|perplexity|rewards?|mse|mae|rmse|bleu|iou|dice|map)\d*$/i;
 
 /**
- * True when a whole part of the name (split at `_ . / -` and camelCase) is a
- * metric word, so `val_loss` and `valLoss` count but `apples`, `previous`
- * and `already` (which merely contain `ppl`, `iou`, `lr`) do not.
+ * True when a whole part of the name (split at `_ . / -`, spaces and
+ * camelCase) is a metric word, so `val_loss`, `valLoss` and `Val Loss` count
+ * but `apples`, `previous` and `already` (which merely contain `ppl`, `iou`,
+ * `lr`) do not.
  */
 export function isMetricName(name: string): boolean {
   if (METRIC_PART.test(name)) return true;
-  return name.split(/[_./-]|(?<=[a-z])(?=[A-Z])/).some((part) => METRIC_PART.test(part));
+  return name.split(/[_./\s-]|(?<=[a-z])(?=[A-Z])/).some((part) => METRIC_PART.test(part));
 }
+
+/**
+ * The series name for a matched name. `Train Loss` keeps its side word (one
+ * space), so it pairs with `Val Loss` on one chart; a side word in front of
+ * something that is not a metric (`Test size: 0.2`) is ordinary prose and is
+ * dropped, leaving `size`.
+ */
+function seriesName(matched: string): string {
+  const m = SIDE_AND_NAME.exec(matched);
+  if (!m || m[1] === undefined || m[2] === undefined) return matched;
+  return isMetricName(m[2]) ? `${m[1]} ${m[2]}` : m[2];
+}
+
+/** `KeyError: 3`, `urllib.error.HTTPError: 404`: the last line of a traceback, never a metric. */
+const EXCEPTION_NAME = /(?:^|\.)[A-Z]\w*(?:Error|Exception|Warning)$/;
+/**
+ * `Error 404`, `errors: 0`: the bare word is a message far more often than an
+ * error rate, so it is only read as a metric once the run has printed an
+ * epoch or a step. `val_error` and `train_err` always count.
+ */
+const BARE_ERROR = /^(?:err|errors?)$/i;
+
 /**
  * `loss: nan`, `loss=inf`, `val_loss -inf`. The separator is captured so the
  * space-separated form can be held to metric-like names, as SPACE_PAIR is.
  */
 const NON_FINITE = new RegExp(
-  String.raw`(?<![\w./-])([A-Za-z_][\w./-]{1,${MAX_NAME - 1}})(\s*[:=]\s*|\s+)(-?(?:nan|inf|infinity))(?![\w.])`,
+  String.raw`${nameOf(1)}(\s*[:=]\s*|\s+)(-?(?:nan|inf|infinity))(?![\w.])`,
   "gi",
 );
 /** Names that are counters, not metrics. */
@@ -137,8 +173,35 @@ const COUNTERS = new Set([
   "epochs",
   "batch",
 ]);
-const STEP = /(?<![\w./-])(?:step|iter|iteration|global_step|it)\s*[:=]?\s*(\d+)(?![\w.%:/])/i;
-const EPOCH = /(?<![\w./-])epochs?\s*[:=]?\s*(\d+)(?:\s*(?:\/|of)\s*(\d+))?(?![\w.%:/])/i;
+/** `3`, `3/10`, `3 of 10`. */
+const COUNT = String.raw`(\d+)(?:\s*(?:\/|of)\s*(\d+))?`;
+/** The same inside brackets, as PyTorch tutorials print it: `[100/600]`. */
+const BRACKETED = String.raw`[\[(]\s*${COUNT}\s*[\])]`;
+/**
+ * `step 120`, `iter=7`, `Step [100/600]`, `step 100/600`. A bare `it` needs
+ * a separator (`it=3`), so "I did it 3 times" is not a step.
+ * Groups: 1-2 bracketed count and total, 3-4 plain count and total.
+ */
+const STEP = new RegExp(
+  String.raw`(?<![\w./-])(?:(?:step|iter|iteration|global_step)\s*[:=]?\s*|it\s*[:=]\s*)(?:${BRACKETED}|${COUNT}(?![\w.%:/]))`,
+  "i",
+);
+/**
+ * `epoch 3`, `Epoch 3/10`, `epoch: 4 of 10`, `Epoch [1/10]`, `Epoch 3: ...`.
+ * A colon may follow unless it starts a clock (`12:30`). Groups as in STEP.
+ */
+const EPOCH = new RegExp(
+  String.raw`(?<![\w./-])epochs?\s*[:=]?\s*(?:${BRACKETED}|${COUNT}(?![\w.%/]|:\d))`,
+  "i",
+);
+
+/** The count and optional total of a STEP or EPOCH match, whichever form matched. */
+function countOf(m: RegExpExecArray | null): { current: number; total: number | null } | null {
+  const current = m?.[1] ?? m?.[3];
+  if (current === undefined) return null;
+  const total = m?.[1] !== undefined ? m[2] : m?.[4];
+  return { current: Number(current), total: total !== undefined ? Number(total) : null };
+}
 /** tqdm: `45%|████| 45/100 [00:03<00:04, 12.3it/s]` (the bar may be empty). */
 const TQDM = /(\d+)%\|[^|\n]*\|\s*(\d+)\/(\d+)\s*\[([\d:]+)<([\d:?]+),\s*([\d.]+)\s*(it\/s|s\/it)/;
 /** tqdm without a total: `45it [00:03, 12.3it/s]`. */
@@ -165,6 +228,9 @@ export class MetricsModel {
   private readonly epochSignal = createSignal<{ current: number; total: number | null } | null>(
     null,
   );
+  private readonly stepSignal = createSignal<{ current: number; total: number | null } | null>(
+    null,
+  );
   private readonly errorsSignal = createSignal<readonly PatternError[]>([]);
   private readonly nonFiniteSignal = createSignal<readonly NonFinite[]>([]);
   private readonly maxPoints: number;
@@ -174,6 +240,10 @@ export class MetricsModel {
   private buffer = "";
   private lastStep: number | null = null;
   private lastEpoch: number | null = null;
+  /** The first epoch number printed (0 or 1 usually), the base for a run-wide step. */
+  private firstEpoch: number | null = null;
+  /** Names printed with a percent sign, so their series get `unit: "%"`. */
+  private percentNames = new Set<string>();
   /** (time, count) samples for a rate estimate when tqdm is absent. */
   private stepSamples: Array<[number, number]> = [];
   private epochSamples: Array<[number, number]> = [];
@@ -199,6 +269,10 @@ export class MetricsModel {
   }
   get epoch() {
     return this.epochSignal[0];
+  }
+  /** The step as printed, with its total when one was given: `Step [100/600]`. */
+  get step() {
+    return this.stepSignal[0];
   }
   get xUnit() {
     return this.xUnitSignal[0];
@@ -231,6 +305,8 @@ export class MetricsModel {
     this.buffer = "";
     this.lastStep = null;
     this.lastEpoch = null;
+    this.firstEpoch = null;
+    this.percentNames = new Set();
     this.stepSamples = [];
     this.epochSamples = [];
     this.recordSamples = [];
@@ -241,6 +317,7 @@ export class MetricsModel {
     this.progressSignal[1](null);
     this.rateSignal[1](null);
     this.epochSignal[1](null);
+    this.stepSignal[1](null);
     this.xUnitSignal[1]("sample");
   }
 
@@ -264,19 +341,21 @@ export class MetricsModel {
 
   private line(line: string): void {
     this.scanProgress(line);
-    this.scanCounters(line);
-    const step = STEP.exec(line);
-    const x = step?.[1] !== undefined ? Number(step[1]) : null;
+    const x = this.scanCounters(line);
     const values = new Map<string, number>();
+    // Names a user pattern set (they win) or that were printed twice on this
+    // line with different values (ambiguous, so neither is charted).
+    const settled = new Set<string>();
     for (const c of this.compiled) {
       const m = c.regex.exec(line);
       const n = m?.[1] !== undefined ? Number(m[1]) : NaN;
-      if (Number.isFinite(n)) values.set(c.name, n);
+      if (Number.isFinite(n)) {
+        values.set(c.name, n);
+        settled.add(c.name);
+      }
     }
-    for (const m of line.matchAll(PAIR)) this.collect(values, m[1], m[2]);
-    for (const m of line.matchAll(SPACE_PAIR)) {
-      if (m[1] !== undefined && isMetricName(m[1])) this.collect(values, m[1], m[2]);
-    }
+    for (const m of line.matchAll(PAIR)) this.collect(values, settled, m, false);
+    for (const m of line.matchAll(SPACE_PAIR)) this.collect(values, settled, m, true);
     if (values.size > 0) this.record(values, x);
     this.scanNonFinite(line, x);
   }
@@ -286,10 +365,10 @@ export class MetricsModel {
     if (this.nonFinite().length >= MAX_NON_FINITE) return;
     const found: NonFinite[] = [];
     for (const m of line.matchAll(NON_FINITE)) {
-      const name = m[1];
       const sep = m[2];
       const raw = m[3];
-      if (name === undefined || sep === undefined || raw === undefined) continue;
+      if (m[1] === undefined || sep === undefined || raw === undefined) continue;
+      const name = seriesName(m[1].replace(/\s+/g, " "));
       if (!/[:=]/.test(sep) && !isMetricName(name)) continue;
       if (COUNTERS.has(name.toLowerCase())) continue;
       const kind = /nan/i.test(raw) ? "nan" : "inf";
@@ -301,15 +380,38 @@ export class MetricsModel {
     if (found.length > 0) this.nonFiniteSignal[1]((prev) => [...prev, ...found]);
   }
 
+  /**
+   * Take one `name value` match into this line's values, or leave it out:
+   * when in doubt nothing is charted, because a wrong curve misleads more
+   * than a missing one.
+   */
   private collect(
     values: Map<string, number>,
-    name: string | undefined,
-    raw: string | undefined,
+    settled: Set<string>,
+    match: RegExpMatchArray,
+    spaced: boolean,
   ): void {
-    if (name === undefined || raw === undefined) return;
-    if (COUNTERS.has(name.toLowerCase()) || values.has(name)) return;
+    const [, matched, raw, percent] = match;
+    if (matched === undefined || raw === undefined) return;
+    const name = seriesName(matched.replace(/\s+/g, " "));
+    const metricLike = isMetricName(name);
+    // The space-separated form and a trailing `%` are both too common in
+    // prose (`seed 42`, `done: 45%`) to trust on any name.
+    if ((spaced || percent === "%") && !metricLike) return;
+    if (COUNTERS.has(name.toLowerCase()) || EXCEPTION_NAME.test(name)) return;
+    if (BARE_ERROR.test(name) && this.lastStep === null && this.lastEpoch === null) return;
     const n = Number(raw);
-    if (Number.isFinite(n)) values.set(name, n);
+    if (!Number.isFinite(n) || settled.has(name)) return;
+    const seen = values.get(name);
+    if (seen !== undefined) {
+      if (seen !== n) {
+        values.delete(name);
+        settled.add(name);
+      }
+      return;
+    }
+    values.set(name, n);
+    if (percent === "%") this.percentNames.add(name);
   }
 
   private record(values: Map<string, number>, explicitStep: number | null): void {
@@ -324,7 +426,10 @@ export class MetricsModel {
       if (index === -1) {
         if (this.series.length >= this.maxSeries) continue;
         index = this.series.length;
-        this.setSeries(index, { name, points: [] });
+        this.setSeries(
+          index,
+          this.percentNames.has(name) ? { name, points: [], unit: "%" } : { name, points: [] },
+        );
       }
       const current = this.series[index];
       if (!current) continue;
@@ -366,12 +471,16 @@ export class MetricsModel {
     }
   }
 
-  private scanCounters(line: string): void {
-    const epoch = EPOCH.exec(line);
-    if (epoch?.[1] !== undefined) {
-      const current = Number(epoch[1]);
-      const total = epoch[2] !== undefined ? Number(epoch[2]) : null;
+  /**
+   * Read the epoch and step counters on a line. Returns the x value the
+   * line's metrics belong at when it names a step, else null.
+   */
+  private scanCounters(line: string): number | null {
+    const epoch = countOf(EPOCH.exec(line));
+    if (epoch) {
+      const { current, total } = epoch;
       this.epochSignal[1]({ current, total });
+      this.firstEpoch ??= current;
       if (this.lastEpoch !== current) {
         this.lastEpoch = current;
         this.epochSamples.push([this.now(), current]);
@@ -388,17 +497,31 @@ export class MetricsModel {
         });
       }
     }
-    const step = STEP.exec(line);
-    if (step?.[1] !== undefined) {
-      const n = Number(step[1]);
-      if (this.lastStep !== n) {
-        this.lastStep = n;
-        this.stepSamples.push([this.now(), n]);
+    let x: number | null = null;
+    const step = countOf(STEP.exec(line));
+    if (step) {
+      this.stepSignal[1](step);
+      x = this.runStep(step.current, step.total);
+      if (this.lastStep !== x) {
+        this.lastStep = x;
+        this.stepSamples.push([this.now(), x]);
         if (this.stepSamples.length > 20) this.stepSamples.shift();
       }
       this.xUnitSignal[1]("step");
     }
     this.updateRate();
+    return x;
+  }
+
+  /**
+   * `Epoch [2/10], Step [100/600]` restarts its step count every epoch, so
+   * plotting 100 again would draw the curve backwards. With a total and an
+   * epoch, the x value is the step counted over the whole run: 700 here.
+   */
+  private runStep(step: number, total: number | null): number {
+    if (total === null || total <= 0 || step > total) return step;
+    if (this.lastEpoch === null || this.firstEpoch === null) return step;
+    return Math.max(0, this.lastEpoch - this.firstEpoch) * total + step;
   }
 
   /**
