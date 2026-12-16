@@ -1134,15 +1134,15 @@ change of Python or folder. This section builds on that.
 
 ### 5.2 Proposed additions
 
-| Addition                         | Detail                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Compare with previous run**    | After a run finishes, if an earlier run of the same file exists, one button in the runs strip opens the comparison of the two. No ticking. This is the step the learning-rate exercise depends on.                                                                                                                                                                                                      |
-| **Pin a baseline**               | One pinned run per file per project, marked in the strip. "Compare with baseline" sits beside "Compare with previous run". A pinned run is exempt from the retention limit and from Clear history unless the student unpins it.                                                                                                                                                                         |
-| **Names and notes**              | A run can be given a name (shown in the strip and legends in place of `#3 · 14:02 · 3.1s`) and a free-text note. Both are the student's own words, stored with the run, never generated.                                                                                                                                                                                                                |
-| **Code diff beside the metrics** | In a wide results panel the metric table and the code diff sit side by side, so the changed line and the changed number are read together. Stacked when narrow, as now.                                                                                                                                                                                                                                 |
-| **Environment differences**      | A third block listing what differed besides the code: Python version and path, working folder, arguments, versions of the packages the env probe already reads (numpy, pandas, torch, jax; `src-tauri/src/env/ml.rs`), and the size and modified time of data files the script opens by name (found by Check's path scan, `src/check/pathScan.ts`). "Nothing else differed that SPAWN can see" when so. |
-| **Runs without metrics**         | `recordRun` returns null when a run printed no series, so such a run cannot be compared or pinned. Keep these runs with their code and outcome, so "what did I change since it last worked" has an answer.                                                                                                                                                                                              |
-| **Limits, stated**               | A fixed line under every comparison: "SPAWN compared the main file, the Python used and the packages listed. It cannot see changes in files you import, in data it did not list, or in random numbers without a fixed seed."                                                                                                                                                                            |
+| Addition                         | Detail                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Compare with previous run**    | After a run finishes, if an earlier run of the same file exists, one button in the runs strip opens the comparison of the two. No ticking. This is the step the learning-rate exercise depends on.                                                                                                                                                                                                           |
+| **Pin a baseline**               | One pinned run per file per project, marked in the strip. "Compare with baseline" sits beside "Compare with previous run". A pinned run is exempt from the retention limit and from Clear history unless the student unpins it.                                                                                                                                                                              |
+| **Names and notes**              | A run can be given a name (shown in the strip and legends in place of `#3 · 14:02 · 3.1s`) and a free-text note. Both are the student's own words, stored with the run, never generated.                                                                                                                                                                                                                     |
+| **Code diff beside the metrics** | In a wide results panel the metric table and the code diff sit side by side, so the changed line and the changed number are read together. Stacked when narrow, as now.                                                                                                                                                                                                                                      |
+| **Environment differences**      | Phase 1 already names a change of Python or working folder. Proposed: a third block that also lists arguments, versions of the packages the env probe already reads (numpy, pandas, torch, jax; `src-tauri/src/env/ml.rs`), and the size and modified time of data files the script opens by name (found by Check's path scan, `src/check/pathScan.ts`). "Nothing else differed that SPAWN can see" when so. |
+| **Runs without metrics**         | Done in Phase 1: a run that printed no metrics is kept with its code and outcome. What remains is letting such a run be pinned as a baseline.                                                                                                                                                                                                                                                                |
+| **Limits, stated**               | A fixed line under every comparison: "SPAWN compared the main file, the Python used and the packages listed. It cannot see changes in files you import, in data it did not list, or in random numbers without a fixed seed."                                                                                                                                                                                 |
 
 ### 5.3 Wording
 
@@ -1246,14 +1246,20 @@ decides.
 
 Each has my recommendation. The first three block the debugger.
 
-1. **Which debugger engine?** Recommendation: `bdb` from the standard library
+**Decided by the owner on 2026-12-15:** questions 1, 2 and 3 are accepted as
+recommended. The key for Debug File (part of question 2) is still open, and
+so are questions 4 to 10. Accepting these answers is not yet a go-ahead to
+build.
+
+1. **Which debugger engine?** (Accepted.) Recommendation: `bdb` from the standard library
    on its settrace back end, for every supported Python, with the engine
    behind an interface and a spike (stage 0) to measure real coursework before
    stage 1 is committed. This replaces the "debugpy over DAP" plan in
    `docs/ARCHITECTURE.md`. Accepts that debugged runs of long pure-Python
    loops are several times slower than Run.
 
-2. **Should F5 stop at breakpoints?** A beginner who sets a red dot and presses
+2. **Should F5 stop at breakpoints?** (Accepted; the Debug File key is
+   still open.) A beginner who sets a red dot and presses
    Run will expect it to stop. Recommendation: no. F5 stays the fresh,
    untraced Run with no overhead, and when the file has breakpoints the
    Output tab says once, "Run ignores breakpoints. Use Debug File to stop at
@@ -1262,7 +1268,7 @@ Each has my recommendation. The first three block the debugger.
    (Ctrl+F5 is my suggestion) needs your decision, since VS Code uses that
    chord for the opposite.
 
-3. **Where do debug variables go?** Recommendation: the existing Variables tab
+3. **Where do debug variables go?** (Accepted.) Recommendation: the existing Variables tab
    in the sidebar, with controls in the top bar, so the Output tab stays
    visible while stepping. The alternative is a Debug tab in the results. This
    should be looked at next to the pinned handout once Phase 1 has landed.
