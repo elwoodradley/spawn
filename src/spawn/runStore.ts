@@ -26,7 +26,11 @@ import {
 export { MAX_STORED_PROJECTS };
 
 const PointSchema = z.object({ step: z.number(), value: z.number() });
-const SeriesSchema = z.object({ name: z.string(), points: z.array(PointSchema) });
+const SeriesSchema = z.object({
+  name: z.string(),
+  unit: z.literal("%").optional(),
+  points: z.array(PointSchema),
+});
 const SnapshotSchema = z.object({
   path: z.string(),
   code: z.string(),

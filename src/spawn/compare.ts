@@ -291,12 +291,8 @@ function codeFindings(
     });
     return { state: "unknown", findings };
   }
-  if (a.snapshot.python !== b.snapshot.python) {
-    findings.push({
-      kind: "code",
-      text: `Python interpreter changed: ${a.snapshot.python} → ${b.snapshot.python}.`,
-    });
-  }
+  // A change of Python or folder is said once, beside the code diff, by
+  // `environmentDiff`; repeating it here made Compare say it twice.
   if (a.snapshot.code === b.snapshot.code) {
     findings.push({ kind: "code", text: "No code changed between these runs." });
     return { state: "same", findings };

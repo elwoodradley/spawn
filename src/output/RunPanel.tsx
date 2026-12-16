@@ -170,6 +170,14 @@ export default function RunPanel() {
             />
           )}
         </Show>
+        <Show when={metrics.step()}>
+          {(s) => (
+            <Stat
+              label="step"
+              value={s().total !== null ? `${s().current}/${s().total}` : String(s().current)}
+            />
+          )}
+        </Show>
         <Show when={progress()}>
           {(p) => (
             <div class="sp-run__progress" title={`${p().current}/${p().total} from ${p().source}`}>
@@ -320,7 +328,7 @@ export default function RunPanel() {
                 <span class="mono">
                   <span class="sp-run__scalar-name">{s.name}</span>
                   <span class="sp-run__scalar-value">
-                    {formatValue(s.points[s.points.length - 1]?.value ?? 0)}
+                    {formatValue(s.points[s.points.length - 1]?.value ?? 0, s.unit)}
                   </span>
                 </span>
               )}

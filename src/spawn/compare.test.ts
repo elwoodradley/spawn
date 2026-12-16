@@ -329,10 +329,10 @@ describe("compareRuns", () => {
 
     const venv = run({ id: 5, startedAt: 500, snapshot: snap("x = 1", "/p/.venv/bin/python") });
     const d = compareRuns(run({ id: 1, snapshot: snap("x = 1") }), venv);
-    expect(d.findings[0]?.text).toBe(
-      "Python interpreter changed: /usr/bin/python3 → /p/.venv/bin/python.",
-    );
-    expect(d.findings[1]?.text).toBe("No code changed between these runs.");
+    // The change of Python is reported by environmentDiff, beside the diff
+    // (see environmentDiff.test.ts), so it is not repeated among the findings.
+    expect(d.findings.some((f) => f.text.includes("/p/.venv/bin/python"))).toBe(false);
+    expect(d.findings[0]?.text).toBe("No code changed between these runs.");
   });
 
   it("points at the diff when the code changed but no setting did", () => {

@@ -12,7 +12,7 @@
 import { createSignal } from "solid-js";
 
 import type { Series, XUnit } from "./metrics";
-import { classify } from "./pairs";
+import { betterDirection, classify } from "./pairs";
 
 export type RunOutcome = "ok" | "croak" | "stopped";
 
@@ -111,7 +111,9 @@ export function capRuns(list: readonly RunRecord[], keep: number): RunRecord[] {
 export const LOWER_IS_BETTER = /loss|nll|cost|error|err$|mse|mae|rmse|perplexity|ppl/i;
 
 export function lowerIsBetter(name: string): boolean {
-  return LOWER_IS_BETTER.test(name);
+  // By the word that names the metric, so `error_count` and `account` are
+  // not taken for a loss or an accuracy.
+  return betterDirection(name) === "lower";
 }
 
 /** The last value of every series, by name. */
@@ -166,6 +168,9 @@ export function recordRun(
     best: bestOf(run.series),
     series: run.series.map((s) => ({
       name: s.name,
+      // A percentage stays a percentage in history, or Compare would have
+      // to guess the scale of a kept run.
+      ...(s.unit ? { unit: s.unit } : {}),
       points: downsample(s.points, HISTORY_POINTS).map((p) => ({ ...p })),
     })),
   };
