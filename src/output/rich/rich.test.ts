@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { normalize, parseCssColor, previewRange, rampColor } from "./heatmap";
-import { compareCells, formatCell, sortedOrder, visibleWindow } from "./table";
+import {
+  ariaSort,
+  compareCells,
+  describeColumn,
+  formatCell,
+  loadFailureReason,
+  mergeNotes,
+  nextSort,
+  sortCaption,
+  sortedOrder,
+  visibleWindow,
+} from "./table";
 
 describe("visibleWindow", () => {
   it("renders the rows in view plus overscan and pads the rest", () => {
@@ -36,6 +47,57 @@ describe("cells", () => {
     expect(formatCell(1e-7)).toBe("1.000e-7");
     expect(formatCell(true)).toBe("True");
     expect(formatCell("x")).toBe("x");
+  });
+});
+
+describe("sorting says what it covers", () => {
+  it("cycles a header through ascending, descending and the table's own order", () => {
+    const asc = nextSort(null, 2);
+    expect(asc).toEqual({ column: 2, dir: "asc" });
+    const desc = nextSort(asc, 2);
+    expect(desc).toEqual({ column: 2, dir: "desc" });
+    expect(nextSort(desc, 2)).toBeNull();
+    expect(nextSort(desc, 0)).toEqual({ column: 0, dir: "asc" });
+  });
+
+  it("reports the sort to assistive technology per column", () => {
+    expect(ariaSort(null, 0)).toBe("none");
+    expect(ariaSort({ column: 1, dir: "asc" }, 1)).toBe("ascending");
+    expect(ariaSort({ column: 1, dir: "desc" }, 1)).toBe("descending");
+    expect(ariaSort({ column: 1, dir: "desc" }, 0)).toBe("none");
+  });
+
+  it("names the scope: every row, or only the rows loaded so far", () => {
+    expect(sortCaption("v", "desc", "all", 200, 500)).toBe(
+      "Sorted by v, descending, across all 500 rows",
+    );
+    expect(sortCaption("v", "asc", "loaded", 200, 12500)).toBe(
+      "Sorted by v, ascending, among the 200 rows loaded so far (of 12,500)",
+    );
+  });
+
+  it("gives a failed page its reason, or none when there is nothing to add", () => {
+    expect(
+      loadFailureReason({ status: "gone", message: "This table is no longer in memory." }),
+    ).toBe("This table is no longer in memory.");
+    expect(loadFailureReason({ status: "failed", message: null })).toBe(
+      "The Interactive Console did not answer.",
+    );
+    expect(loadFailureReason({ status: "ok", message: null })).toBeNull();
+  });
+
+  it("merges notes without repeating one", () => {
+    expect(mergeNotes(["a"], ["b", "a"])).toEqual(["a", "b"]);
+    expect(mergeNotes(["a"], undefined)).toEqual(["a"]);
+  });
+
+  it("describes a column that was not summarised without inventing a null count", () => {
+    expect(describeColumn({ name: "c", dtype: "float64", nulls: null, stats: null })).toBe(
+      "float64",
+    );
+    expect(describeColumn({ name: "c", dtype: "object", nulls: 1, stats: null })).toBe(
+      "object · 1 null",
+    );
   });
 });
 

@@ -3,7 +3,7 @@
  * preview slice. One hue from the plot background to the first series
  * colour; hovering a cell shows its value.
  */
-import { createEffect, createSignal, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onMount, Show, type JSX } from "solid-js";
 
 import type { DisplayPayload } from "../../pool/protocol";
 import { normalize, parseCssColor, previewRange, rampColor, rgbCss, type Rgb } from "./heatmap";
@@ -15,7 +15,11 @@ const MAX_PX = 256;
 const FALLBACK_LOW: Rgb = [24, 28, 32];
 const FALLBACK_HIGH: Rgb = [111, 179, 210];
 
-export default function ArrayBlock(props: { payload: ArrayPayload }) {
+export default function ArrayBlock(props: {
+  payload: ArrayPayload;
+  /** The "View as …" row, when this value can be read another way. */
+  views?: JSX.Element;
+}) {
   let canvas: HTMLCanvasElement | undefined;
   const [hover, setHover] = createSignal<{ r: number; c: number; v: number } | null>(null);
 
@@ -78,6 +82,7 @@ export default function ArrayBlock(props: { payload: ArrayPayload }) {
         </Show>
         <span class="sp-rich__muted">{props.payload.library}</span>
       </div>
+      {props.views}
       <Show when={stats()}>
         {(s) => (
           <div class="sp-rich__stats mono">

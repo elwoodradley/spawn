@@ -1,11 +1,13 @@
 /**
  * A confusion matrix: rows are the true class, columns the predicted one.
+ * The console only sends one by itself when something supports that reading
+ * (the `views` row says what); otherwise the student chose it.
  * Cells carry a single-hue ramp from the plot background to the first series
  * colour, the diagonal is outlined, margins show totals, and a per-class
  * table sits beneath. When the console found the label vectors, clicking a cell
  * lists which samples landed there, ready to paste as an index list.
  */
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 
 import { pool } from "../../pool/client";
 import type { DisplayPayload } from "../../pool/protocol";
@@ -27,7 +29,11 @@ type MatrixPayload = Extract<DisplayPayload, { kind: "matrix" }>;
 const FALLBACK_LOW: Rgb = [24, 28, 32];
 const FALLBACK_HIGH: Rgb = [111, 179, 210];
 
-export default function MatrixBlock(props: { payload: MatrixPayload }) {
+export default function MatrixBlock(props: {
+  payload: MatrixPayload;
+  /** Why this is drawn as a confusion matrix, and the way back to the plain view. */
+  views?: JSX.Element;
+}) {
   const [sortKey, setSortKey] = createSignal<ClassKey>("label");
   const [sortDir, setSortDir] = createSignal<"asc" | "desc">("asc");
   const [picked, setPicked] = createSignal<{ row: number; col: number; ids: number[] } | null>(
@@ -105,6 +111,7 @@ export default function MatrixBlock(props: { payload: MatrixPayload }) {
           <span class="sp-rich__muted">click a cell for its samples</span>
         </Show>
       </div>
+      {props.views}
       <div
         class="sp-matrix"
         style={{ "grid-template-columns": `auto repeat(${n()}, minmax(2.6em, 1fr)) auto` }}

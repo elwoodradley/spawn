@@ -12,6 +12,7 @@ import type {
   PoolClient,
   PoolEvent,
   PoolStatus,
+  TablePage,
   VariableInfo,
 } from "./protocol";
 
@@ -28,6 +29,19 @@ export function emitPoolEvent(event: PoolEvent): void {
   for (const l of listeners) l(event);
 }
 
+/** Said when a page or another view is asked for while no console is running. */
+export const CONSOLE_STOPPED =
+  "The Interactive Console is not running, so this is from an earlier run. Run the cell again.";
+
+/** A page with no rows: why nothing could be read. */
+export function emptyPage(
+  rowStart: number,
+  status: TablePage["status"],
+  message: string | null,
+): TablePage {
+  return { status, message, rows: [], index: [], rowStart, total: 0, sorted: false, notes: [] };
+}
+
 let execCounter = 0;
 
 const stub: PoolClient = {
@@ -37,7 +51,8 @@ const stub: PoolClient = {
   inspect: (_expression: string): Promise<DisplayPayload | null> => Promise.resolve(null),
   variables: (): Promise<VariableInfo[]> => Promise.resolve([]),
   datasetHealth: () => Promise.resolve(null),
-  tableRows: () => Promise.resolve([]),
+  tableRows: (_ref, rowStart) => Promise.resolve(emptyPage(rowStart, "stopped", CONSOLE_STOPPED)),
+  viewAs: () => Promise.resolve({ status: "stopped", message: CONSOLE_STOPPED }),
   matrixCells: () => Promise.resolve([]),
   interrupt: () => Promise.resolve(),
   restart: () => Promise.resolve(),

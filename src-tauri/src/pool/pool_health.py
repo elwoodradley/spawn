@@ -5,14 +5,20 @@ Written next to pool.py in the cache dir and loaded by it on the first
 reached through the user's own objects and imported by name only once the
 value is known to be one of theirs.
 
-    dataset_health(obj) -> dict | None
+    dataset_health(obj, target=None) -> dict | None
 
-Returns {kind, rows, cols, sampled, partial, findings, columns} for a pandas
-or polars DataFrame or a 2-D numpy array, None for anything else. Checks run
-on the first SAMPLE_ROWS rows, each under its own try/except and all under a
-shared deadline, so an odd column costs one check, never the report. Every
-message is written for someone in their first ML course: what was found,
-why it matters, what to do.
+Returns {kind, rows, cols, sampled, partial, findings, columns, target} for a
+pandas or polars DataFrame or a 2-D numpy array, None for anything else.
+Checks run on the first SAMPLE_ROWS rows, each under its own try/except and
+all under a shared deadline, so an odd column costs one check, never the
+report. Every message is written for someone in their first ML course: what
+was found, why it matters, what to do.
+
+Which column is the target is a guess (from its name, or a last column with
+few distinct values) unless the student chose one: `target` is a column
+name, False for "there is none", None to guess. The class balance and
+leakage checks rest on it, so their wording says whose idea the target was
+and what follows only if it is right.
 """
 
 from __future__ import annotations
@@ -223,15 +229,47 @@ def finding(fid: str, severity: str, title: str, detail: str, column=None) -> di
 # ── the checks ──────────────────────────────────────────────────────────────
 
 
-def find_target(frame: Frame):
+class Target:
+    """The column the checks treat as the target, and on whose word."""
+
+    def __init__(self, column, how: str, why: str | None, name: str | None = None) -> None:
+        self.column = column  # a Column, or None
+        self.how = how  # "name" | "last" (guesses), "chosen", "off", "missing", "none"
+        self.why = why
+        self.name = column.name if column is not None else name
+
+    def premise(self) -> str:
+        """How a finding that depends on the target begins."""
+        if self.how == "chosen":
+            return f"With {self.name} as the target (your choice), "
+        return f"The column {self.name} looks like the target ({self.why}). If that is right, "
+
+    def doubt(self) -> str:
+        """How such a finding ends: what to do if the guess is wrong."""
+        if self.how == "chosen":
+            return ""
+        return f" If {self.name} is not what you want to predict, choose the target on this card and the check runs again."
+
+    def report(self) -> dict:
+        return {"name": self.name, "how": self.how, "why": self.why}
+
+
+def find_target(frame: Frame, chosen=None) -> Target:
+    if chosen is False:
+        return Target(None, "off", None)
+    if isinstance(chosen, str):
+        for c in frame.columns:
+            if c.name == chosen:
+                return Target(c, "chosen", "you chose it")
+        return Target(None, "missing", f"there is no column called {chosen} among those checked", chosen)
     for c in frame.columns:
         lower = c.name.strip().lower()
         if lower in TARGET_NAMES or lower.endswith(("_label", "_target", "_class")):
-            return c
+            return Target(c, "name", "its name is a usual one for the column a model predicts")
     last = frame.columns[-1]
     if last.unique is not None and 2 <= last.unique <= min(TARGET_MAX_CLASSES, TARGET_MAX_SHARE * frame.sampled):
-        return last
-    return None
+        return Target(last, "last", f"it is the last column and has only {last.unique} distinct values")
+    return Target(None, "none", None)
 
 
 def is_classification(target) -> bool:
@@ -292,7 +330,8 @@ def check_numeric_text(frame: Frame, np) -> list[dict]:
     return out[:3]
 
 
-def check_imbalance(frame: Frame, target, np) -> list[dict]:
+def check_imbalance(frame: Frame, picked: Target, np) -> list[dict]:
+    target = picked.column
     if not is_classification(target):
         return []
     uniques, inverse = codes(target, target.valid, np)
@@ -309,15 +348,18 @@ def check_imbalance(frame: Frame, target, np) -> list[dict]:
         finding(
             "imbalance",
             "warn",
-            f"Class imbalance in {target.name}",
-            f"{pct(share)} of rows are class {label}, so {pct(share)} accuracy means the model may have learned nothing. "
-            "Judge it with a confusion matrix, precision and recall, or balanced accuracy, not accuracy alone.",
+            f"Class imbalance in {target.name}" if picked.how == "chosen" else f"Possible class imbalance in {target.name}",
+            f"{picked.premise()}{pct(share)} of rows are class {label}, so {pct(share)} accuracy means the model may have learned nothing: "
+            f"always answering {label} scores that much. "
+            "Judge it with a confusion matrix, precision and recall, or balanced accuracy, not accuracy alone."
+            + picked.doubt(),
             target.name,
         )
     ]
 
 
-def check_leakage(frame: Frame, target, np) -> list[dict]:
+def check_leakage(frame: Frame, picked: Target, np) -> list[dict]:
+    target = picked.column
     if target is None:
         return []
     classify = is_classification(target)
@@ -336,26 +378,27 @@ def check_leakage(frame: Frame, target, np) -> list[dict]:
                     continue
                 r = float(np.corrcoef(x, y)[0, 1])
                 if math.isfinite(r) and abs(r) >= LEAK_CORR:
-                    out.append(leak(c, target, f"It matches the target {target.name} almost exactly (correlation {r:.3f})"))
+                    out.append(leak(c, picked, f"{c.name} matches it almost exactly (correlation {r:.3f})"))
             elif classify and c.unique is not None and c.unique <= target.unique:
                 _, ic = codes(c, both, np)
                 ut, it = codes(target, both, np)
                 table = np.bincount(ic * len(ut) + it, minlength=(ic.max() + 1) * len(ut)).reshape(-1, len(ut))
                 purity = float(table.max(axis=1).sum() / m)
                 if purity >= LEAK_PURITY:
-                    out.append(leak(c, target, f"Each of its values maps to one value of the target {target.name} ({pct(purity)} of rows)"))
+                    out.append(leak(c, picked, f"each value of {c.name} goes with one value of it ({pct(purity)} of rows)"))
         except Exception:
             continue
     return out[:3]
 
 
-def leak(c: Column, target: Column, how: str) -> dict:
+def leak(c: Column, picked: Target, how: str) -> dict:
     return finding(
         "leakage",
         "warn",
-        f"{c.name} looks like leakage",
-        f"{how}: it may be the answer in disguise. A model that uses it will look perfect here and fail on new data, "
-        f"where {c.name} is not known yet. Check where this column comes from before training on it.",
+        f"{c.name} may leak the target",
+        f"{picked.premise()}{how}: it may be the answer in disguise. If it is, a model that uses it will look perfect here "
+        f"and fail on new data, where {c.name} is not known yet. Check where this column comes from before training on it: "
+        f"would you know {c.name} at the moment you make a prediction?" + picked.doubt(),
         c.name,
     )
 
@@ -453,7 +496,7 @@ def check_ids(frame: Frame, target, np) -> list[dict]:
 # ── entry point ─────────────────────────────────────────────────────────────
 
 
-def dataset_health(obj) -> dict | None:
+def dataset_health(obj, target=None) -> dict | None:
     deadline = time.perf_counter() + BUDGET_S
     try:
         frame = describe(obj, deadline)
@@ -463,22 +506,23 @@ def dataset_health(obj) -> dict | None:
         return None
     findings: list[dict] = []
     partial = False
+    picked = Target(None, "none", None)
     if frame.columns and frame.sampled >= MIN_ROWS:
         import numpy as np
 
         try:
-            target = find_target(frame)
+            picked = find_target(frame, target)
         except Exception:
-            target = None
+            picked = Target(None, "none", None)
         checks = [
             lambda: check_missing(frame, np),
             lambda: check_numeric_text(frame, np),
-            lambda: check_imbalance(frame, target, np),
-            lambda: check_leakage(frame, target, np),
-            lambda: check_scales(frame, target, np),
+            lambda: check_imbalance(frame, picked, np),
+            lambda: check_leakage(frame, picked, np),
+            lambda: check_scales(frame, picked.column, np),
             lambda: check_duplicates(frame, np),
             lambda: check_constant(frame, np),
-            lambda: check_ids(frame, target, np),
+            lambda: check_ids(frame, picked.column, np),
         ]
         for check in checks:
             if time.perf_counter() > deadline:
@@ -497,6 +541,7 @@ def dataset_health(obj) -> dict | None:
         "sampled": frame.sampled,
         "partial": partial,
         "findings": findings,
+        "target": picked.report(),
         "columns": [
             {"name": c.name, "dtype": c.dtype, "missing": c.missing, "unique": c.unique} for c in frame.columns
         ],

@@ -1,8 +1,10 @@
 /**
- * A batch of images recognised from an array's shape: a wrapping grid of
- * thumbnails with their batch index, click one to see it enlarged.
+ * An array drawn as a batch of images: a wrapping grid of thumbnails with
+ * their batch index, click one to see it enlarged. The `views` row says why
+ * it is drawn this way (evidence, or the student's choice) and leads back to
+ * the plain array.
  */
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, type JSX } from "solid-js";
 
 import type { DisplayPayload } from "../../pool/protocol";
 
@@ -10,7 +12,7 @@ type ImagesPayload = Extract<DisplayPayload, { kind: "images" }>;
 
 const ENLARGE = 4;
 
-export default function ImagesBlock(props: { payload: ImagesPayload }) {
+export default function ImagesBlock(props: { payload: ImagesPayload; views?: JSX.Element }) {
   const [selected, setSelected] = createSignal<number | null>(null);
 
   const src = (thumb: string) => `data:image/png;base64,${thumb}`;
@@ -44,6 +46,7 @@ export default function ImagesBlock(props: { payload: ImagesPayload }) {
           <span class="sp-rich__muted">first {shown()} shown</span>
         </Show>
       </div>
+      {props.views}
       <Show when={selected() !== null && props.payload.thumbs[selected() ?? 0]}>
         {(thumb) => (
           <button

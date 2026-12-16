@@ -5,6 +5,11 @@
  * A variable is "the same dataset" while its type, shape and size match what
  * we saw last time; reassigning it with different rows or columns makes it new
  * again, and a name that disappears is forgotten so re-creating it is checked.
+ *
+ * That signature is deliberately cheap: it is compared after every cell, so
+ * it never reads the values. Cleaning that keeps the shape (filling missing
+ * values, say) therefore does not bring a new report by itself; the card's
+ * "Check again" button asks for one, and the card says which run it describes.
  */
 import type { VariableInfo } from "../pool/protocol";
 

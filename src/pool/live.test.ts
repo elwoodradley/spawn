@@ -116,6 +116,60 @@ describe("Interactive Console lifecycle", () => {
     expect(poolStatus()).toBe("idle");
   });
 
+  it("answers a page request with the console's page, labels included, and passes the sort on", async () => {
+    const { poolSend } = await import("../ipc");
+    const cell = { code: "1", file: null, startLine: 1, scope: "cell" as const, cwd: null };
+    void pool().exec(cell);
+    await tick();
+    const kernel = kernels[kernels.length - 1];
+    ready(kernel);
+    await tick();
+    const asked = () =>
+      vi
+        .mocked(poolSend)
+        .mock.calls.map(([, line]) => JSON.parse(line) as Record<string, unknown>)
+        .filter((m) => m.op === "table_rows")
+        .pop();
+    const wanted = pool().tableRows("t1-1", 200, 100, { column: 2, descending: true });
+    await tick();
+    expect(asked()).toMatchObject({
+      ref: "t1-1",
+      rowStart: 200,
+      count: 100,
+      sortBy: 2,
+      descending: true,
+    });
+    const page = {
+      status: "ok",
+      message: null,
+      rows: [[9999]],
+      index: ["id-0319"],
+      rowStart: 200,
+      total: 500,
+      sorted: true,
+      notes: [],
+    };
+    kernel?.onMessage(JSON.stringify({ event: "result", id: asked()?.id, data: page }));
+    expect(await wanted).toEqual(page);
+
+    // An unsorted request sends no sort at all.
+    const plain = pool().tableRows("t1-1", 0, 100);
+    await tick();
+    expect(asked()).not.toHaveProperty("sortBy");
+    // The console answering with nothing is a failure, never an empty last page.
+    kernel?.onMessage(JSON.stringify({ event: "result", id: asked()?.id, data: null }));
+    expect(await plain).toMatchObject({ status: "failed", rows: [], index: [] });
+  });
+
+  it("says the console is not running instead of returning an empty page", async () => {
+    await pool().shutdown();
+    const page = await pool().tableRows("t1-1", 200, 100);
+    expect(page.status).toBe("stopped");
+    expect(page.message).toContain("from an earlier run");
+    expect(await pool().viewAs("a1-2", "images")).toMatchObject({ status: "stopped" });
+    expect(await pool().datasetHealth("df", "label")).toBeNull();
+  });
+
   it("stops the console and forgets its variables when another project opens", async () => {
     const { refreshVariables, variables } = await import("./variables");
     const { poolSend } = await import("../ipc");

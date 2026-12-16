@@ -14,15 +14,28 @@ import { settings } from "../app/settings";
 import { brood } from "../app/state";
 import { pool, poolStatus } from "../pool/client";
 import { onExecFinished } from "../pool/hooks";
+import type { DatasetChecked, ExecRequest } from "../pool/protocol";
 import { output } from "../spawn/controller";
 import { datasetTracker } from "./tracker";
 
-async function report(names: readonly string[], exec: number): Promise<void> {
+async function report(
+  names: readonly string[],
+  exec: number,
+  request: ExecRequest | undefined,
+): Promise<void> {
   for (const name of names) {
     if (datasetTracker.isDismissed(name)) continue;
     try {
       const health = await pool().datasetHealth(name);
-      if (health) output.appendRich({ kind: "dataset", name, health }, exec);
+      // The card says which run it describes: the values can change later
+      // without the shape changing, and only "Check again" looks anew.
+      const checked: DatasetChecked = {
+        at: Date.now(),
+        file: request?.file ?? null,
+        line: request?.startLine ?? 1,
+        scope: request?.scope ?? "cell",
+      };
+      if (health) output.appendRich({ kind: "dataset", name, health, checked }, exec);
     } catch {
       // One plain line instead of silence, which would read as "no problems".
       output.system(`Dataset check for ${name} could not run.`);
@@ -34,12 +47,12 @@ async function report(names: readonly string[], exec: number): Promise<void> {
 export function installDatasetChecks(): () => void {
   // Reports run one after another so two quick cells keep their order.
   let queue: Promise<void> = Promise.resolve();
-  const unsubscribe = onExecFinished(({ result, variables }) => {
+  const unsubscribe = onExecFinished(({ request, result, variables }) => {
     // Track even when the setting is off, so turning it on later does not
     // report every frame that already existed.
     const names = datasetTracker.plan(variables);
     if (!settings().console.datasetChecks || names.length === 0) return;
-    queue = queue.then(() => report(names, result.exec)).catch(() => undefined);
+    queue = queue.then(() => report(names, result.exec, request)).catch(() => undefined);
   });
   const dispose = createRoot((disposeRoot) => {
     createEffect(

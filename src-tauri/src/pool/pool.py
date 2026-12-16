@@ -10,8 +10,14 @@ to 127.0.0.1:port, sends the token, then exchanges JSON lines:
   request  {"id": 2, "op": "inspect", "expression": "df"}
   event    {"id": 2, "event": "result", "data": {...} | null}
 
-Other ops: variables, table_rows, matrix_cells, dataset_health (a name;
-handled by pool_health.py next to this file), configure, shutdown.
+Other ops: variables, table_rows (a page of a displayed table, with its real
+row labels, optionally sorted across every row), view_as (an array drawn as
+images when the student asks), matrix_cells, dataset_health (a name and
+optionally a target column; handled by pool_health.py next to this file),
+configure, shutdown.
+
+Displayed DataFrames and arrays are remembered by weak reference only, so
+`del df` frees them; a page request for one that is gone says so.
 
 The program's stdout and stderr are the real pipes SPAWN already reads;
 only protocol messages travel over the socket. Code runs on the main thread
@@ -37,6 +43,7 @@ import threading
 import time
 import traceback
 import types
+import weakref
 import zlib
 
 MAX_TEXT = 10_000
@@ -49,6 +56,14 @@ MAX_THUMBS = 64
 THUMB_PX = 96
 MAX_CELL_SAMPLES = 200
 MAX_RECORDS = 100_000
+MAX_TABLES = 20  # displayed tables kept ready for paging
+MAX_TABLE_COLUMNS = 200  # columns sent for a table; a wider one says so
+MAX_STATS_COLUMNS = 50  # columns that get min/max/mean/std and a missing count
+MAX_CELL_TEXT = 300  # characters of one text cell
+MAX_KEPT_CELLS = 1_000_000  # cells of plain-Python tables kept for paging
+MAX_SORT_ROWS = 2_000_000  # above this a table is not sorted as a whole
+
+CUT_NOTE = f"Text longer than {MAX_CELL_TEXT} characters is cut short here; the value itself is unchanged."
 
 # ── transport ───────────────────────────────────────────────────────────────
 
@@ -108,6 +123,15 @@ def jsonable(value):
     return text if len(text) <= 200 else text[:197] + "..."
 
 
+def cell(value, cut: list):
+    """A table cell: `jsonable`, with very long text shortened. Appends to
+    `cut` when it shortened something, so the table can say so."""
+    if isinstance(value, str) and len(value) > MAX_CELL_TEXT:
+        cut.append(True)
+        return value[:MAX_CELL_TEXT] + "…"
+    return jsonable(value)
+
+
 def finite(x) -> float | None:
     try:
         f = float(x)
@@ -123,11 +147,15 @@ class Displays:
     """Turns values into protocol payloads. Keeps table refs for paging."""
 
     def __init__(self) -> None:
-        self.tables: dict[str, object] = {}
+        self.tables: dict[str, TableEntry] = {}
         self.table_order: list[str] = []
+        self.arrays: dict[str, tuple] = {}
         self.matrices: dict[str, tuple] = {}
         self.namespace: dict = {}
         self.next_ref = 0
+        # Refs carry this console's own mark, so a table drawn by an earlier
+        # console can never be answered with rows of a different table.
+        self.session = f"{os.getpid():x}{int(time.time()) & 0xFFFF:x}"
         self.plot_theme: dict | None = None
         self.mpl_configured = False
 
@@ -225,12 +253,9 @@ class Displays:
                 return payload
             if mod.startswith("pandas"):
                 if hasattr(value, "columns") and hasattr(value, "dtypes"):
-                    labels = crosstab_labels(value)
-                    if labels is not None and is_confusion(value.to_numpy()):
-                        return self.matrix(value.to_numpy(), labels)
-                    return self.table_pandas(value)
+                    return self.crosstab(value) or self.table_pandas(value)
                 if hasattr(value, "to_frame"):
-                    return self.table_pandas(value.to_frame())
+                    return self.table_pandas(value)
             if mod.startswith("polars") and hasattr(value, "columns") and hasattr(value, "schema"):
                 return self.table_polars(value)
             library = None
@@ -283,102 +308,208 @@ class Displays:
 
     # tables ------------------------------------------------------------------
 
-    def remember(self, table) -> str:
+    def remember(self, kind: str, target) -> str:
+        if kind != "rows" and self.table_order:
+            newest = self.table_order[-1]
+            entry = self.tables[newest]
+            if entry.kind == kind and entry.get() is target:
+                return newest  # the same object shown again needs no second entry
         self.next_ref += 1
-        ref = f"t{self.next_ref}"
-        self.tables[ref] = table
+        ref = f"t{self.session}-{self.next_ref}"
+        self.tables[ref] = TableEntry(kind, target)
         self.table_order.append(ref)
-        while len(self.table_order) > 20:
+        while len(self.table_order) > MAX_TABLES:
             self.tables.pop(self.table_order.pop(0), None)
+        # Row lists are copies this console owns: the newest always stays,
+        # older ones only while together they fit the budget.
+        kept = 0
+        for old in reversed(list(self.table_order)):
+            entry = self.tables[old]
+            if entry.kind != "rows":
+                continue
+            kept += entry.strong.cells()
+            if kept > MAX_KEPT_CELLS and old != ref:
+                self.tables.pop(old, None)
+                self.table_order.remove(old)
         return ref
 
-    def table_pandas(self, df) -> dict:
-        ref = self.remember(df)
+    def table_pandas(self, value) -> dict:
+        """A DataFrame, or a Series shown as a one-column table."""
+        df = frame_of(value)
+        ref = self.remember("pandas", value)
+        rows_total, cols_total = int(df.shape[0]), int(df.shape[1])
+        sample = df if rows_total <= STATS_SAMPLE else df.iloc[:STATS_SAMPLE]
+        notes = table_notes(rows_total, cols_total)
         columns = []
-        for name in df.columns:
-            col = df[name]
+        for i in range(min(cols_total, MAX_TABLE_COLUMNS)):
+            col = sample.iloc[:, i]  # by position: column names may repeat
             stats = None
-            try:
-                if str(col.dtype).startswith(("int", "uint", "float")):
-                    stats = {
-                        "min": finite(col.min()),
-                        "max": finite(col.max()),
-                        "mean": finite(col.mean()),
-                        "std": finite(col.std()),
-                    }
-            except Exception:
-                stats = None
-            columns.append(
-                {
-                    "name": str(name),
-                    "dtype": str(col.dtype),
-                    "nulls": int(col.isna().sum()),
-                    "stats": stats,
-                }
-            )
-        rows, index = self.pandas_rows(df, 0, MAX_TABLE_ROWS)
+            nulls = None
+            if i < MAX_STATS_COLUMNS:
+                try:
+                    nulls = int(col.isna().sum())
+                    if str(col.dtype).startswith(("int", "uint", "float")):
+                        stats = {
+                            "min": finite(col.min()),
+                            "max": finite(col.max()),
+                            "mean": finite(col.mean()),
+                            "std": finite(col.std()),
+                        }
+                except Exception:
+                    stats = None
+            columns.append({"name": str(df.columns[i]), "dtype": str(col.dtype), "nulls": nulls, "stats": stats})
+        cut: list = []
+        rows, index = self.pandas_page(df, 0, MAX_TABLE_ROWS, None, cut)
+        if cut:
+            notes.append(CUT_NOTE)
         return {
             "kind": "table",
             "ref": ref,
             "source": "pandas",
-            "shape": [int(df.shape[0]), int(df.shape[1])],
+            "shape": [rows_total, cols_total],
             "columns": columns,
             "index": index,
             "rows": rows,
             "rowStart": 0,
+            "notes": notes,
         }
 
-    def pandas_rows(self, df, start: int, count: int):
-        page = df.iloc[start : start + count]
-        rows = [[jsonable(v) for v in row] for row in page.itertuples(index=False, name=None)]
-        index = [jsonable(v) for v in page.index]
+    def pandas_page(self, df, start: int, count: int, order, cut: list):
+        """Rows and their own index labels, in frame order or in `order`."""
+        if order is None:
+            page = df.iloc[start : start + count, :MAX_TABLE_COLUMNS]
+        else:
+            page = df.iloc[order[start : start + count], :MAX_TABLE_COLUMNS]
+        rows = [[cell(v, cut) for v in row] for row in page.itertuples(index=False, name=None)]
+        index = [cell(v, cut) for v in page.index]
         return rows, index
 
     def table_polars(self, df) -> dict:
-        ref = self.remember(df)
+        ref = self.remember("polars", df)
+        rows_total, cols_total = int(df.height), int(df.width)
+        sample = df if rows_total <= STATS_SAMPLE else df.head(STATS_SAMPLE)
+        notes = table_notes(rows_total, cols_total)
         columns = []
-        for name, dtype in df.schema.items():
-            col = df[name]
+        for i, (name, dtype) in enumerate(list(df.schema.items())[:MAX_TABLE_COLUMNS]):
             stats = None
-            try:
-                if dtype.is_numeric():
-                    stats = {
-                        "min": finite(col.min()),
-                        "max": finite(col.max()),
-                        "mean": finite(col.mean()),
-                        "std": finite(col.std()),
-                    }
-            except Exception:
-                stats = None
-            columns.append(
-                {"name": str(name), "dtype": str(dtype), "nulls": int(col.null_count()), "stats": stats}
-            )
-        rows = self.polars_rows(df, 0, MAX_TABLE_ROWS)
+            nulls = None
+            if i < MAX_STATS_COLUMNS:
+                try:
+                    col = sample[name]
+                    nulls = int(col.null_count())
+                    if dtype.is_numeric():
+                        stats = {
+                            "min": finite(col.min()),
+                            "max": finite(col.max()),
+                            "mean": finite(col.mean()),
+                            "std": finite(col.std()),
+                        }
+                except Exception:
+                    stats = None
+            columns.append({"name": str(name), "dtype": str(dtype), "nulls": nulls, "stats": stats})
+        cut: list = []
+        rows = self.polars_rows(df, 0, MAX_TABLE_ROWS, cut)
+        if cut:
+            notes.append(CUT_NOTE)
         return {
             "kind": "table",
             "ref": ref,
             "source": "polars",
-            "shape": [int(df.height), int(df.width)],
+            "shape": [rows_total, cols_total],
             "columns": columns,
-            "index": list(range(min(df.height, MAX_TABLE_ROWS))),
+            # polars has no index: the row number is the row's identity.
+            "index": list(range(len(rows))),
             "rows": rows,
             "rowStart": 0,
+            "notes": notes,
         }
 
-    def polars_rows(self, df, start: int, count: int):
-        return [[jsonable(v) for v in row] for row in df.slice(start, count).rows()]
+    def polars_rows(self, df, start: int, count: int, cut: list):
+        return [[cell(v, cut) for v in row[:MAX_TABLE_COLUMNS]] for row in df.slice(start, count).rows()]
 
-    def table_rows(self, ref: str, start: int, count: int):
-        table = self.tables.get(ref)
-        if table is None:
-            return []
+    def table_rows(self, ref: str, start: int, count: int, sort_by=None, descending: bool = False) -> dict:
+        """One page of a displayed table: rows with their real labels.
+
+        With `sort_by` (a column position) the page comes from the whole
+        table sorted by that column, stably and with empty cells last;
+        `sorted` is false, with the reason in `message`, when that could not
+        be done. `status` says why there is nothing to read when the table is
+        gone: "gone", "evicted" or "restarted".
+        """
+        start = max(0, start)
         count = max(1, min(count, 1000))
-        if isinstance(table, RowsTable):
-            return table.rows[start : start + count]
-        if (type(table).__module__ or "").startswith("polars"):
-            return self.polars_rows(table, start, count)
-        rows, _ = self.pandas_rows(table, start, count)
-        return rows
+        page = {
+            "status": "ok",
+            "message": None,
+            "rows": [],
+            "index": [],
+            "rowStart": start,
+            "total": 0,
+            "sorted": False,
+            "notes": [],
+        }
+        entry = self.tables.get(ref)
+        table = entry.get() if entry is not None else None
+        problem = lost(ref, self.session, entry is not None, "table")
+        if problem is None and table is None:
+            problem = gone("table")
+        if problem is not None:
+            page.update(problem)
+            return page
+        column = None if sort_by is None else int(sort_by)
+        order = None
+        cut: list = []
+        if entry.kind == "rows":
+            total = len(table.rows)
+            page["total"] = total
+            if column is not None:
+                order, why = self.sorted_positions(entry, column, descending, total, start, lambda: table.order(column, descending))
+                if order is None:
+                    page["message"] = why
+                    return page
+            picked = range(start, min(start + count, total)) if order is None else order[start : start + count]
+            page["rows"] = [table.rows[i] for i in picked]
+            page["index"] = [table.index[i] for i in picked]
+        elif entry.kind == "polars":
+            page["total"] = int(table.height)
+            if column is not None:
+                page["message"] = "Sorting every row of a polars table is not available yet."
+                return page
+            page["rows"] = self.polars_rows(table, start, count, cut)
+            page["index"] = list(range(start, start + len(page["rows"])))
+        else:
+            df = frame_of(table)
+            total = int(df.shape[0])
+            page["total"] = total
+            if column is not None:
+                order, why = self.sorted_positions(entry, column, descending, total, start, lambda: pandas_order(df, column, descending))
+                if order is None:
+                    page["message"] = why
+                    return page
+            page["rows"], page["index"] = self.pandas_page(df, start, count, order, cut)
+        page["sorted"] = column is not None
+        if cut:
+            page["notes"].append(CUT_NOTE)
+        return page
+
+    def sorted_positions(self, entry, column: int, descending: bool, total: int, start: int, compute):
+        """(row positions in sorted order, None) or (None, why not). The order
+        is worked out again for every first page, so a sort never shows what
+        the table held before it was last changed; later pages reuse it."""
+        key = (column, bool(descending), total)
+        if start > 0 and entry.sorted_by == key and entry.positions is not None:
+            return entry.positions, None
+        entry.sorted_by, entry.positions = None, None
+        if total > MAX_SORT_ROWS:
+            return None, f"Sorting every row is limited to tables of up to {MAX_SORT_ROWS:,} rows."
+        try:
+            positions = compute()
+        except Exception:
+            positions = None
+        if positions is None:
+            return None, "This column mixes kinds of values that cannot be put in one order."
+        entry.sorted_by, entry.positions = key, positions
+        return positions, None
 
     # plain-Python tables ----------------------------------------------------
 
@@ -415,49 +546,141 @@ class Displays:
         return self.rows_table(list(range(len(rows))), [str(c) for c in columns], rows)
 
     def rows_table(self, index: list, columns: list, rows: list) -> dict:
-        ref = self.remember(RowsTable(rows))
+        cols_total = len(columns)
+        notes = table_notes(len(rows), cols_total)
+        cut: list = []
+        columns = columns[:MAX_TABLE_COLUMNS]
+        rows = [[cell(v, cut) for v in r[:MAX_TABLE_COLUMNS]] for r in rows]
+        index = [cell(jsonable(i), cut) for i in index]
+        if cut:
+            notes.append(CUT_NOTE)
+        ref = self.remember("rows", RowsTable(rows, index))
         cols = []
         for i, name in enumerate(columns):
             col = [r[i] for r in rows]
-            nums = [v for v in col if isinstance(v, (int, float)) and not isinstance(v, bool)]
-            nulls = sum(1 for v in col if v is None)
             kinds = {type(v).__name__ for v in col if v is not None}
             dtype = kinds.pop() if len(kinds) == 1 else ("mixed" if kinds else "null")
             stats = None
-            if nums and len(nums) == len(col) - nulls:
-                mean = sum(nums) / len(nums)
-                var = sum((x - mean) ** 2 for x in nums) / len(nums)
-                stats = {"min": min(nums), "max": max(nums), "mean": mean, "std": math.sqrt(var)}
+            nulls = None
+            if i < MAX_STATS_COLUMNS:
+                nums = [v for v in col if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                nulls = sum(1 for v in col if v is None)
+                if nums and len(nums) == len(col) - nulls:
+                    mean = sum(nums) / len(nums)
+                    var = sum((x - mean) ** 2 for x in nums) / len(nums)
+                    stats = {"min": min(nums), "max": max(nums), "mean": mean, "std": math.sqrt(var)}
             cols.append({"name": name, "dtype": dtype, "nulls": nulls, "stats": stats})
         return {
             "kind": "table",
             "ref": ref,
             "source": "other",
-            "shape": [len(rows), len(columns)],
+            "shape": [len(rows), cols_total],
             "columns": cols,
-            "index": [jsonable(i) for i in index[:MAX_TABLE_ROWS]],
+            "index": index[:MAX_TABLE_ROWS],
             "rows": rows[:MAX_TABLE_ROWS],
             "rowStart": 0,
+            "notes": notes,
         }
 
     # shape recognition ------------------------------------------------------
+    #
+    # A shape alone is a guess. A square array of whole numbers may be a
+    # confusion matrix, an adjacency matrix or a small picture; three axes
+    # may be images or a stack of anything. So the plain array (or table) is
+    # shown unless something else supports the reading, the supported reading
+    # says what it rests on, and either way the other view is one click away.
 
     def by_shape(self, value, library: str) -> dict | None:
-        """Render by what the shape says the value is, or None to fall back."""
+        """The view the evidence supports, or None for the plain array."""
         arr = to_numpy(value, library)
         if arr is None:
             return None
         if is_confusion(arr):
-            return self.matrix(arr, None)
+            pair = self.find_samples(whole(arr))
+            matrix = self.matrix(arr, None, pair)
+            neutral = self.array(value, library)
+            if pair is not None and has_label_name(pair):
+                matrix["because"] = pair_reason(pair)
+                matrix["neutral"] = neutral
+                return matrix
+            neutral["asMatrix"] = matrix
+            return neutral
         layout = image_layout(arr.shape)
         if layout is not None:
-            return self.images(arr, layout, library)
+            why = image_evidence(arr, layout)
+            neutral = self.array(value, library)
+            if why is not None:
+                images = self.images(arr, layout, library)
+                images["because"] = why
+                images["neutral"] = neutral
+                return images
+            neutral["imagesRef"] = self.remember_array(value, library)
+            return neutral
         return None
 
-    def matrix(self, arr, labels) -> dict:
-        import numpy as np
+    def crosstab(self, df) -> dict | None:
+        """A square DataFrame of counts with the same labels both ways: the
+        matrix when a pd.crosstab or matching label lists support it, else
+        the table with the matrix on offer. None when it is neither."""
+        n = int(df.shape[0])
+        if df.shape[0] != df.shape[1] or not 2 <= n <= MAX_MATRIX:
+            return None
+        labels = crosstab_labels(df)
+        if labels is None:
+            return None
+        arr = df.to_numpy()
+        if not is_confusion(arr):
+            return None
+        pair = self.find_samples(whole(arr))
+        matrix = self.matrix(arr, labels, pair)
+        table = self.table_pandas(df)
+        why = None
+        if pair is not None and has_label_name(pair):
+            why = pair_reason(pair)
+        elif df.index.name is not None and df.columns.name is not None:
+            why = (
+                f"its rows ({df.index.name}) and columns ({df.columns.name}) carry the same labels, "
+                "the way pd.crosstab lays out true classes against predicted ones"
+            )
+        if why is None:
+            table["asMatrix"] = matrix
+            return table
+        matrix["because"] = why
+        matrix["neutral"] = table
+        return matrix
 
-        m = np.rint(arr).astype("int64")
+    def remember_array(self, value, library: str) -> str | None:
+        """A weak handle on an array, so `view_as` can draw it another way."""
+        try:
+            weak = weakref.ref(value)
+        except TypeError:
+            return None
+        self.next_ref += 1
+        ref = f"a{self.session}-{self.next_ref}"
+        self.arrays[ref] = (weak, library)
+        while len(self.arrays) > MAX_TABLES:
+            self.arrays.pop(next(iter(self.arrays)))
+        return ref
+
+    def view_as(self, ref: str, view: str) -> dict:
+        """An array the student asked to see as images."""
+        known = self.arrays.get(ref)
+        problem = lost(ref, self.session, known is not None, "array")
+        if problem is not None:
+            return problem
+        value = known[0]()
+        if value is None:
+            return gone("array")
+        arr = to_numpy(value, known[1])
+        layout = image_layout(arr.shape) if arr is not None else None
+        if view != "images" or layout is None:
+            return {"status": "error", "message": "This array cannot be drawn that way."}
+        return {"status": "ok", "message": None, "payload": self.images(arr, layout, known[1])}
+
+    def matrix(self, arr, labels, pair) -> dict:
+        """`pair` is what `find_samples` returned: the label lists these
+        counts come from, when the namespace holds them."""
+        m = whole(arr)
         n = int(m.shape[0])
         row_totals = m.sum(axis=1)
         col_totals = m.sum(axis=0)
@@ -474,10 +697,12 @@ class Displays:
             per_class.append(
                 {"precision": precision, "recall": recall, "f1": f1, "support": int(row_totals[i])}
             )
-        ref = self.remember(RowsTable([]))
-        pair = self.find_samples(m)
+        self.next_ref += 1
+        ref = f"m{self.session}-{self.next_ref}"
         if pair is not None:
-            self.matrices[ref] = pair
+            self.matrices[ref] = (pair[1], pair[3])
+            while len(self.matrices) > MAX_TABLES:
+                self.matrices.pop(next(iter(self.matrices)))
         return {
             "kind": "matrix",
             "role": "confusion",
@@ -491,29 +716,31 @@ class Displays:
         }
 
     def find_samples(self, m):
-        """Look for y_true/y_pred in the namespace whose confusion matrix is m."""
+        """Two label lists in the namespace whose confusion matrix is m, as
+        (name, true labels, name, predicted labels); None when there are none."""
         import numpy as np
 
         n = int(m.shape[0])
+        total = int(m.sum())
         candidates = []
         for name, value in list(self.namespace.items()):
             if name.startswith("_"):
                 continue
             arr = label_vector(value)
-            if arr is None:
+            if arr is None or arr.size != total:
+                continue  # every sample is counted once, so the lengths must agree
+            if arr.min() < 0 or arr.max() >= n:
                 continue
-            candidates.append(arr)
+            candidates.append((name, arr))
             if len(candidates) >= 20:
                 break
-        for a in candidates:
-            for b in candidates:
-                if a is b or a.shape != b.shape:
-                    continue
-                if a.min() < 0 or b.min() < 0 or a.max() >= n or b.max() >= n:
+        for name_a, a in candidates:
+            for name_b, b in candidates:
+                if a is b:
                     continue
                 cm = np.bincount(a * n + b, minlength=n * n).reshape(n, n)
                 if np.array_equal(cm, m):
-                    return (a, b)
+                    return (name_a, a, name_b, b)
         return None
 
     def matrix_cells(self, ref: str, row: int, col: int) -> list:
@@ -595,6 +822,7 @@ class Displays:
         else:
             arr = value
 
+        preview, axes = self.array_preview(arr)
         return {
             "kind": "array",
             "library": library,
@@ -603,8 +831,8 @@ class Displays:
             "device": device,
             "requiresGrad": requires_grad,
             "stats": self.array_stats(arr),
-            "preview": self.array_preview(arr)[0],
-            "previewAxes": self.array_preview(arr)[1],
+            "preview": preview,
+            "previewAxes": axes,
         }
 
     def array_stats(self, arr) -> dict | None:
@@ -664,10 +892,77 @@ class Displays:
 
 
 class RowsTable:
-    """Rows already turned into JSON cells; paged like a DataFrame."""
+    """Rows already turned into JSON cells, with their row labels; paged
+    like a DataFrame."""
 
-    def __init__(self, rows: list) -> None:
+    def __init__(self, rows: list, index: list) -> None:
         self.rows = rows
+        self.index = index
+
+    def cells(self) -> int:
+        return len(self.rows) * (len(self.rows[0]) if self.rows else 0)
+
+    def order(self, column: int, descending: bool) -> list | None:
+        """Row positions sorted by one column: numbers before text, empty
+        cells last either way, ties in their original order."""
+        if not self.rows or not 0 <= column < len(self.rows[0]):
+            return None
+
+        def key(i: int):
+            v = self.rows[i][column]
+            return (0, v, "") if isinstance(v, (bool, int, float)) else (1, 0, str(v))
+
+        present = [i for i, r in enumerate(self.rows) if r[column] is not None]
+        empty = [i for i, r in enumerate(self.rows) if r[column] is None]
+        present.sort(key=key, reverse=descending)
+        return present + empty
+
+
+class TableEntry:
+    """What paging a displayed table needs. A DataFrame is held by weak
+    reference, so `del df` frees it; a list of rows is ours and held outright."""
+
+    def __init__(self, kind: str, target) -> None:
+        self.kind = kind  # "pandas" | "polars" | "rows"
+        self.strong = None
+        self.weak = None
+        self.sorted_by: tuple | None = None  # (column, descending, row count)
+        self.positions = None
+        if kind == "rows":
+            self.strong = target
+            return
+        try:
+            self.weak = weakref.ref(target)
+        except TypeError:
+            self.strong = target  # cannot be weakly referenced: keep it, as before
+
+    def get(self):
+        return self.strong if self.weak is None else self.weak()
+
+
+def lost(ref: str, session: str, known: bool, what: str) -> dict | None:
+    """Why a remembered table or array cannot be read any more, if it cannot."""
+    if not ref.startswith(("t", "a")) or not ref[1:].startswith(f"{session}-"):
+        return {
+            "status": "restarted",
+            "message": f"This {what} is from an earlier run of the Interactive Console, which has restarted since. Run the cell again.",
+        }
+    if not known:
+        return {
+            "status": "evicted",
+            "message": f"The Interactive Console keeps only its {MAX_TABLES} most recent {what}s ready. Run the cell again.",
+        }
+    return None
+
+
+def gone(what: str) -> dict:
+    return {"status": "gone", "message": f"This {what} is no longer in memory; run the cell again."}
+
+
+def whole(arr):
+    import numpy as np
+
+    return np.rint(arr).astype("int64")
 
 
 def is_scalar(x) -> bool:
@@ -711,6 +1006,57 @@ def is_confusion(arr) -> bool:
     if arr.dtype.kind == "f":
         return bool(np.isfinite(arr).all() and (arr >= 0).all() and (arr == np.rint(arr)).all())
     return False
+
+
+LABEL_NAME = re.compile(r"(^|_)y(_|\d|$)|true|truth|pred|label|target|actual|class|hat|gold|expect", re.I)
+
+
+def has_label_name(pair) -> bool:
+    """Whether either list is named the way class labels usually are. Equal
+    counts alone also fit the two ends of a graph's edges, say."""
+    return bool(LABEL_NAME.search(pair[0]) or LABEL_NAME.search(pair[2]))
+
+
+def pair_reason(pair) -> str:
+    return (
+        f"{pair[0]} and {pair[2]} in your variables give exactly these counts, "
+        f"reading {pair[0]} as the true class (rows) and {pair[2]} as the prediction (columns)"
+    )
+
+
+def image_evidence(arr, layout: str) -> str | None:
+    """What besides the bare shape says these are images, if anything."""
+    shape = tuple(int(s) for s in arr.shape)
+    if len(shape) == 4:
+        return f"its shape {shape} is the usual layout of a batch of images ({', '.join(layout)})"
+    if str(arr.dtype) == "uint8":
+        return f"it holds uint8 values, the usual type for pixels, in an image-like shape {shape}"
+    return None
+
+
+def frame_of(value):
+    """The DataFrame to page: the value itself, or a Series as one column."""
+    return value if hasattr(value, "columns") else value.to_frame()
+
+
+def pandas_order(df, column: int, descending: bool):
+    """Row positions of the whole frame sorted by one column."""
+    if not 0 <= column < df.shape[1]:
+        return None
+    values = df.iloc[:, column].reset_index(drop=True)
+    return values.sort_values(ascending=not descending, kind="stable", na_position="last").index.to_numpy()
+
+
+def table_notes(rows: int, cols: int) -> list:
+    """What a big table leaves out, in words the table shows beneath itself."""
+    notes = []
+    if cols > MAX_TABLE_COLUMNS:
+        notes.append(f"Showing the first {MAX_TABLE_COLUMNS} of {cols:,} columns.")
+    if cols > MAX_STATS_COLUMNS:
+        notes.append(f"Statistics and missing counts are worked out for the first {MAX_STATS_COLUMNS} columns only.")
+    if rows > STATS_SAMPLE:
+        notes.append(f"Statistics and missing counts use the first {STATS_SAMPLE:,} rows.")
+    return notes
 
 
 def crosstab_labels(df):
@@ -883,6 +1229,7 @@ class Pool:
         self.changed: set[str] = set()
         self.main_thread = threading.get_ident()
         self.interruptible = False
+        self.inspected = None
 
     def builtins(self) -> dict:
         """A builtins copy whose __import__ notices matplotlib arriving."""
@@ -1073,11 +1420,15 @@ class Pool:
                 value = getattr(value, attr)
             except Exception:
                 return None
+        # `df.price` is a new object on every look. Hold the latest one so the
+        # table drawn from it can still be paged; one value, replaced each time.
+        self.inspected = value if len(parts) > 1 else None
         return self.displays.of(value)
 
-    def dataset_health(self, name: str) -> dict | None:
+    def dataset_health(self, name: str, target=None) -> dict | None:
         """Plain-language checks on a DataFrame or 2-D array by name; the
-        work lives in pool_health.py, written beside this file."""
+        work lives in pool_health.py, written beside this file. `target` is
+        the student's choice of target column, False for none, None to guess."""
         if not name.isidentifier() or name not in self.namespace:
             return None
         health = getattr(self, "_health", None)
@@ -1091,7 +1442,7 @@ class Pool:
             health = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(health)
             self._health = health
-        return health.dataset_health(self.namespace[name])
+        return health.dataset_health(self.namespace[name], target)
 
     def variables(self) -> list[dict]:
         out = []
@@ -1209,13 +1560,21 @@ def main() -> None:
             elif op == "variables":
                 link.send({"id": rid, "event": "result", "data": pool.variables()})
             elif op == "table_rows":
-                rows = pool.displays.table_rows(req.get("ref", ""), int(req.get("rowStart", 0)), int(req.get("count", 100)))
-                link.send({"id": rid, "event": "result", "data": rows})
+                page = pool.displays.table_rows(
+                    str(req.get("ref", "")),
+                    int(req.get("rowStart", 0)),
+                    int(req.get("count", 100)),
+                    req.get("sortBy"),
+                    bool(req.get("descending", False)),
+                )
+                link.send({"id": rid, "event": "result", "data": page})
+            elif op == "view_as":
+                link.send({"id": rid, "event": "result", "data": pool.displays.view_as(str(req.get("ref", "")), str(req.get("view", "")))})
             elif op == "matrix_cells":
                 cells = pool.displays.matrix_cells(req.get("ref", ""), int(req.get("row", 0)), int(req.get("col", 0)))
                 link.send({"id": rid, "event": "result", "data": cells})
             elif op == "dataset_health":
-                link.send({"id": rid, "event": "result", "data": pool.dataset_health(str(req.get("name", "")))})
+                link.send({"id": rid, "event": "result", "data": pool.dataset_health(str(req.get("name", "")), req.get("target"))})
             elif op == "configure":
                 pool.displays.plot_theme = req.get("plot")
                 pool.displays.configure_matplotlib()

@@ -38,7 +38,17 @@ let exec = 0;
 async function finish(variables: VariableInfo[]): Promise<void> {
   exec++;
   for (const listener of listeners) {
-    listener({ result: { exec, ok: true, durationMs: 1 }, variables } as unknown as ExecFinished);
+    listener({
+      request: {
+        code: "df = load()",
+        file: "/hw1/train.py",
+        startLine: 12,
+        scope: "cell",
+        cwd: null,
+      },
+      result: { exec, ok: true, durationMs: 1 },
+      variables,
+    });
   }
   // Let the queued report run.
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -59,10 +69,23 @@ describe("installDatasetChecks", () => {
     await finish([frame("df")]);
     await finish([frame("df")]);
     expect(datasetHealth).toHaveBeenCalledTimes(1);
+    // The report carries which run it describes: when, and the cell that ran.
     expect(appendRich).toHaveBeenCalledWith(
-      { kind: "dataset", name: "df", health: { rows: 400 } },
+      {
+        kind: "dataset",
+        name: "df",
+        health: { rows: 400 },
+        checked: {
+          at: expect.any(Number) as number,
+          file: "/hw1/train.py",
+          line: 12,
+          scope: "cell",
+        },
+      },
       exec - 1,
     );
+    // A cell that leaves the shape alone brings no second report by itself.
+    expect(datasetHealth).toHaveBeenCalledWith("df");
     uninstall();
     expect(listeners.size).toBe(0);
   });

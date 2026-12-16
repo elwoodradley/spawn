@@ -41,12 +41,33 @@
 .sp-rich__warn {
   color: var(--sp-color-warning);
 }
-.sp-rich__linkbtn {
-  margin-left: auto;
-  color: var(--sp-color-accent);
-}
 .sp-rich__loading {
   padding: var(--sp-space-xs) var(--sp-space-md);
+}
+/* A line under a card's bar or body: a caption, a limit, a failed load. */
+.sp-rich__notice,
+.sp-rich__views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-sm) var(--sp-space-md);
+  padding: var(--sp-space-xs) var(--sp-space-md);
+  color: var(--sp-color-fg-muted);
+  border-bottom: 1px solid var(--sp-color-border);
+}
+.sp-rich__scroll ~ .sp-rich__notice {
+  border-top: 1px solid var(--sp-color-border);
+  border-bottom: none;
+}
+.sp-rich__notice.is-warn {
+  color: var(--sp-color-warning);
+}
+.sp-rich__views-note {
+  flex: 1 1 24ch;
+  line-height: var(--sp-line-height);
+}
+.sp-rich__button:disabled {
+  color: var(--sp-color-fg-faint);
 }
 
 /* figure */
@@ -101,7 +122,6 @@
   text-align: left;
   background: var(--sp-color-bg-elevated);
   border-bottom: 1px solid var(--sp-color-border);
-  cursor: pointer;
   white-space: nowrap;
   user-select: none;
 }
@@ -110,6 +130,18 @@
 }
 .sp-table__th:hover {
   background: var(--sp-color-bg-hover);
+}
+/* The header is a button, so sorting works from the keyboard. */
+.sp-table__sort {
+  display: block;
+  width: 100%;
+  text-align: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sp-table__th[aria-sort="ascending"] .sp-table__name,
+.sp-table__th[aria-sort="descending"] .sp-table__name {
+  color: var(--sp-color-accent);
 }
 .sp-table__name {
   display: block;
@@ -126,6 +158,8 @@
   z-index: 2;
   padding: 0 var(--sp-space-md);
   text-align: right;
+  font-weight: normal;
+  white-space: nowrap;
   color: var(--sp-color-fg-faint);
   background: var(--sp-color-bg-panel);
   border-right: 1px solid var(--sp-color-border);

@@ -14,17 +14,27 @@ import { invoke } from "@tauri-apps/api/core";
 import { poolInterrupt, poolSend, poolStart, type ProcEvent } from "../ipc";
 import { output, setStdinFallback } from "../spawn/controller";
 import { currentTheme } from "../theme/store";
-import { emitPoolEvent, poolStatus, setPoolClient, setPoolStatus } from "./client";
+import {
+  CONSOLE_STOPPED,
+  emitPoolEvent,
+  emptyPage,
+  poolStatus,
+  setPoolClient,
+  setPoolStatus,
+} from "./client";
 import { notifyExecFinished } from "./hooks";
 import { clearVariables } from "./variables";
 import type {
-  Cell,
   DatasetHealth,
   DisplayPayload,
   ExecRequest,
   ExecResult,
   PoolClient,
+  TablePage,
+  TableSort,
+  TargetChoice,
   VariableInfo,
+  ViewReply,
 } from "./protocol";
 
 interface Pending {
@@ -254,16 +264,33 @@ const live: PoolClient = {
     return Array.isArray(data) ? (data as VariableInfo[]) : [];
   },
 
-  async datasetHealth(name: string): Promise<DatasetHealth | null> {
+  async datasetHealth(name: string, target: TargetChoice = null): Promise<DatasetHealth | null> {
     if (procId === null) return null;
-    const data = await send("dataset_health", { name });
+    const data = await send("dataset_health", target === null ? { name } : { name, target });
     return data && typeof data === "object" ? (data as DatasetHealth) : null;
   },
 
-  async tableRows(ref: string, rowStart: number, count: number): Promise<Cell[][]> {
-    if (procId === null) return [];
-    const data = await send("table_rows", { ref, rowStart, count });
-    return Array.isArray(data) ? (data as Cell[][]) : [];
+  async tableRows(
+    ref: string,
+    rowStart: number,
+    count: number,
+    sort?: TableSort,
+  ): Promise<TablePage> {
+    if (procId === null) return emptyPage(rowStart, "stopped", CONSOLE_STOPPED);
+    const fields = sort ? { sortBy: sort.column, descending: sort.descending } : {};
+    const data = await send("table_rows", { ref, rowStart, count, ...fields });
+    // No answer (the console stopped mid-request) is a failure, never "no more rows".
+    if (!data || typeof data !== "object" || !Array.isArray((data as TablePage).rows))
+      return emptyPage(rowStart, "failed", null);
+    return data as TablePage;
+  },
+
+  async viewAs(ref: string, view: "images"): Promise<ViewReply> {
+    if (procId === null) return { status: "stopped", message: CONSOLE_STOPPED };
+    const data = await send("view_as", { ref, view });
+    if (!data || typeof data !== "object" || typeof (data as ViewReply).status !== "string")
+      return { status: "failed", message: "The Interactive Console did not answer." };
+    return data as ViewReply;
   },
 
   async matrixCells(ref: string, row: number, col: number): Promise<number[]> {

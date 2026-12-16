@@ -73,6 +73,36 @@
   padding: 0 var(--sp-space-md) var(--sp-space-sm);
   color: var(--sp-color-fg-faint);
 }
+.sp-dataset__note--top {
+  padding-top: var(--sp-space-sm);
+  padding-bottom: 0;
+}
+
+/* The target the checks assumed, and the way to correct it. */
+.sp-dataset__target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-sm) var(--sp-space-md);
+  padding: var(--sp-space-sm) var(--sp-space-md) 0;
+  color: var(--sp-color-fg-muted);
+  line-height: var(--sp-line-height);
+}
+.sp-dataset__pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-space-sm);
+  color: var(--sp-color-fg);
+}
+.sp-dataset__select {
+  max-width: 24ch;
+  padding: 0 var(--sp-space-sm);
+  border: 1px solid var(--sp-color-border);
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-color-bg-elevated);
+  color: var(--sp-color-fg);
+  font: inherit;
+}
 
 .sp-dataset__columns-wrap {
   border-top: 1px solid var(--sp-color-border);

@@ -1,5 +1,5 @@
 /** Pure helpers for the table block: row windowing, sorting, cell formatting. */
-import type { Cell, ColumnInfo } from "../../pool/protocol";
+import type { Cell, ColumnInfo, TablePage } from "../../pool/protocol";
 
 export interface Window {
   /** First row index rendered. */
@@ -58,6 +58,53 @@ export function sortedOrder(rows: Cell[][], column: number, dir: SortDir): numbe
   return order;
 }
 
+export interface Sort {
+  column: number;
+  dir: SortDir;
+}
+
+/** A header click: ascending, then descending, then back to the table's own order. */
+export function nextSort(current: Sort | null, column: number): Sort | null {
+  if (!current || current.column !== column) return { column, dir: "asc" };
+  return current.dir === "asc" ? { column, dir: "desc" } : null;
+}
+
+export function ariaSort(
+  current: Sort | null,
+  column: number,
+): "ascending" | "descending" | "none" {
+  if (!current || current.column !== column) return "none";
+  return current.dir === "asc" ? "ascending" : "descending";
+}
+
+/**
+ * What a sort covers, said in full: every row of the table, or only the rows
+ * loaded so far (when the console could not sort the whole table).
+ */
+export function sortCaption(
+  name: string,
+  dir: SortDir,
+  scope: "all" | "loaded",
+  loaded: number,
+  total: number,
+): string {
+  const how = `Sorted by ${name}, ${dir === "asc" ? "ascending" : "descending"},`;
+  if (scope === "all") return `${how} across all ${total.toLocaleString("en-US")} rows`;
+  return `${how} among the ${loaded.toLocaleString("en-US")} rows loaded so far (of ${total.toLocaleString("en-US")})`;
+}
+
+/** The reason a page could not be loaded, for the line beside Retry. */
+export function loadFailureReason(page: Pick<TablePage, "status" | "message">): string | null {
+  if (page.message) return page.message;
+  if (page.status === "failed") return "The Interactive Console did not answer.";
+  return null;
+}
+
+/** Notes without repeats, in the order they first appeared. */
+export function mergeNotes(a: readonly string[], b: readonly string[] | undefined): string[] {
+  return [...new Set([...a, ...(b ?? [])])];
+}
+
 export function isNumericDtype(dtype: string): boolean {
   return /^(int|uint|float|decimal|number|i\d|u\d|f\d)/i.test(dtype);
 }
@@ -81,7 +128,8 @@ function trimZeros(text: string): string {
 }
 
 export function describeColumn(col: ColumnInfo): string {
-  const parts = [`${col.dtype}`, `${col.nulls} null${col.nulls === 1 ? "" : "s"}`];
+  const parts = [`${col.dtype}`];
+  if (col.nulls !== null) parts.push(`${col.nulls} null${col.nulls === 1 ? "" : "s"}`);
   if (col.stats) {
     parts.push(
       `min ${formatCell(col.stats.min)}`,

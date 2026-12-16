@@ -118,7 +118,13 @@ export const samples: Record<DisplayPayload["kind"], DisplayPayload> = {
         { name: "income", dtype: "float64", missing: 0, unique: 398 },
         { name: "survived", dtype: "int64", missing: 0, unique: 2 },
       ],
+      target: {
+        name: "survived",
+        how: "name",
+        why: "its name is a usual one for the column a model predicts",
+      },
     },
+    checked: { at: 1767603787000, file: "/project/train.py", line: 12, scope: "cell" },
   },
   error: {
     kind: "error",

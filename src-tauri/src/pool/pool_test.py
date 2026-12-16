@@ -146,6 +146,79 @@ def main(python: str) -> int:
     ev = request("inspect", expression="x + 1")
     expect(ev[-1]["data"] is None, "inspect refuses expressions")
 
+    # Tables from plain Python need no packages: paging, row labels, sorting
+    # across every row, and what a page request says when the table is gone.
+    def show(code: str) -> dict:
+        return request("exec", code=code, file="t.py", startLine=1, scope="cell")[0]["payload"]
+
+    def rows_of(ref: str, start: int, count: int = 200, **more) -> dict:
+        return request("table_rows", ref=ref, rowStart=start, count=count, **more)[-1]["data"]
+
+    tab = show("recs = [{'n': (i * 7) % 500, 'tie': i % 2, 'name': None if i % 50 == 0 else f'r{i}'} for i in range(500)]\nrecs")
+    expect(tab["kind"] == "table" and tab["shape"] == [500, 3] and len(tab["rows"]) == 200 and tab["notes"] == [], "500 records → first page of a table")
+    page = rows_of(tab["ref"], 400, 100)
+    expect(page["status"] == "ok" and page["index"] == list(range(400, 500)) and page["rows"][50][0] == (450 * 7) % 500 and page["total"] == 500, "a later page of records carries its row numbers")
+    page = rows_of(tab["ref"], 0, 3, sortBy=0, descending=True)
+    expect(page["sorted"] is True and [r[0] for r in page["rows"]] == [499, 498, 497] and page["index"] == [357, 214, 71], "records sort across every row and keep their row numbers")
+    page = rows_of(tab["ref"], 0, 500, sortBy=1, descending=True)
+    expect(page["index"][:3] == [1, 3, 5] and page["index"][250:253] == [0, 2, 4], "the sort is stable: ties stay in their original order, descending too")
+    for desc in (False, True):
+        page = rows_of(tab["ref"], 480, 20, sortBy=2, descending=desc)
+        expect(page["sorted"] and [r[2] for r in page["rows"]][-10:] == [None] * 10 and page["rows"][9][2] is not None, f"empty cells sort last (descending={desc})")
+    page = rows_of("tdeadbeef-1", 0)
+    expect(page["status"] == "restarted" and page["rows"] == [] and "earlier run" in page["message"], "a ref from another console is refused, not answered with another table")
+    first_ref = tab["ref"]
+    for i in range(21):
+        show(f"[{{'k': {i}}}]")
+    page = rows_of(first_ref, 200)
+    expect(page["status"] == "evicted" and page["rows"] == [] and "Run the cell again" in page["message"], "a table pushed out by 20 newer ones says so")
+    tab = show("[{'text': 'x' * 5000, 'short': 'ok'}]")
+    expect(len(tab["rows"][0][0]) == 301 and tab["rows"][0][1] == "ok" and any("cut short" in n for n in tab["notes"]), "a very long text cell is cut, with a note")
+    wide = show("[{f'c{j}': j for j in range(450)}]")
+    expect(wide["shape"] == [1, 450] and len(wide["columns"]) == 200 and len(wide["rows"][0]) == 200, "a very wide table sends its first 200 columns")
+    expect(wide["columns"][49]["stats"] is not None and wide["columns"][50]["stats"] is None and wide["columns"][50]["nulls"] is None, "statistics stop after 50 columns")
+    expect(any("first 200 of 450 columns" in n for n in wide["notes"]) and any("first 50 columns" in n for n in wide["notes"]), "both limits are said in the table's notes")
+
+    # A stand-in with polars' surface (no index, slice().rows(), schema) and
+    # its module name: the polars path and the weak reference, without polars.
+    fake_polars = (
+        "import gc, weakref\n"
+        "class _Dtype:\n"
+        "    def is_numeric(self): return True\n"
+        "    def __str__(self): return 'Int64'\n"
+        "class _Col:\n"
+        "    def __init__(self, v): self.v = v\n"
+        "    def min(self): return min(self.v)\n"
+        "    def max(self): return max(self.v)\n"
+        "    def mean(self): return sum(self.v) / len(self.v)\n"
+        "    def std(self): return 0.0\n"
+        "    def null_count(self): return 0\n"
+        "class Frame:\n"
+        "    __module__ = 'polars.dataframe.frame'\n"
+        "    def __init__(self, data): self.data = data; self.columns = list(data); self.schema = {k: _Dtype() for k in data}\n"
+        "    height = property(lambda self: len(next(iter(self.data.values()))))\n"
+        "    width = property(lambda self: len(self.data))\n"
+        "    def __getitem__(self, name): return _Col(self.data[name])\n"
+        "    def head(self, n): return Frame({k: v[:n] for k, v in self.data.items()})\n"
+        "    def slice(self, start, count): return Frame({k: v[start:start + count] for k, v in self.data.items()})\n"
+        "    def rows(self): return list(zip(*self.data.values()))\n"
+        "pl_df = Frame({'a': list(range(300)), 'b': [i * 2 for i in range(300)]})\n"
+        "pl_alive = weakref.ref(pl_df)\n"
+        "pl_df"
+    )
+    tab = show(fake_polars)
+    expect(tab["kind"] == "table" and tab["source"] == "polars" and tab["shape"] == [300, 2] and tab["index"][:2] == [0, 1] and tab["columns"][0]["stats"]["max"] == 299, "a polars-shaped frame is a table")
+    page = rows_of(tab["ref"], 200)
+    expect(page["status"] == "ok" and page["index"] == list(range(200, 300)) and page["rows"][0] == [200, 400], "polars pages number their rows from where they start")
+    page = rows_of(tab["ref"], 0, sortBy=0)
+    expect(page["sorted"] is False and page["rows"] == [] and "polars" in (page["message"] or ""), "sorting every row of a polars table is declined, with the reason")
+    expect(show("pl_df")["ref"] == tab["ref"], "showing the same object again reuses its entry")
+    request("exec", code="del pl_df\n0", file="t.py", startLine=1, scope="cell")
+    request("exec", code="0", file="t.py", startLine=1, scope="cell")
+    expect(show("gc.collect(); pl_alive() is None")["text"] == "True", "a displayed frame is freed by del: the console holds no strong reference")
+    page = rows_of(tab["ref"], 200)
+    expect(page["status"] == "gone" and page["rows"] == [] and page["message"] == "This table is no longer in memory; run the cell again.", "paging a freed table says it is no longer in memory")
+
     try:
         import numpy  # noqa: F401  (only to decide whether to run the rich checks here)
 
@@ -165,7 +238,7 @@ def main(python: str) -> int:
         expect(tab["kind"] == "table" and tab["shape"] == [3, 2] and tab["columns"][0]["nulls"] == 1, "DataFrame payload")
         ref = tab["ref"]
         ev = request("table_rows", ref=ref, rowStart=1, count=5)
-        expect(len(ev[-1]["data"]) == 2, "table paging")
+        expect(len(ev[-1]["data"]["rows"]) == 2 and ev[-1]["data"]["index"] == [1, 2], "table paging")
 
         request("exec", code="scalar = np.float64(2.5)\nsmall = np.zeros((400, 5), dtype='float32')", file="t.py", startLine=1, scope="cell")
         names = {v["name"]: v for v in request("variables")[-1]["data"]}
@@ -208,7 +281,7 @@ def main(python: str) -> int:
         expect(ev[0]["payload"]["kind"] == "matrix" and ev[0]["payload"]["labels"] == ["0", "1", "2"], "a crosstab DataFrame is a labelled matrix")
 
         ev = request("exec", code="imgs = np.random.default_rng(0).normal(size=(8, 3, 16, 16)).astype('float32')\nimgs", file="t.py", startLine=1, scope="cell")
-        im = ev[0]["payload"]
+        im = im4 = ev[0]["payload"]
         expect(im["kind"] == "images" and im["count"] == 8 and len(im["thumbs"]) == 8 and im["layout"] == "NCHW", "NCHW float batch → image grid")
         expect(im["normalized"] is True and im["thumbSize"] == [16, 16], "floats outside 0..255 are normalised")
         expect(base64.b64decode(im["thumbs"][0])[:8] == b"\x89PNG\r\n\x1a\n", "thumbs are PNG")
@@ -226,7 +299,8 @@ def main(python: str) -> int:
         expect(tab["kind"] == "table" and tab["source"] == "other" and tab["index"] == ["cat", "dog", "accuracy"], "classification report dict → table")
         expect([c["name"] for c in tab["columns"]] == ["precision", "recall", "f1-score", "support"], "report columns")
         ev = request("table_rows", ref=tab["ref"], rowStart=1, count=5)
-        expect(len(ev[-1]["data"]) == 2 and ev[-1]["data"][0][0] == 0.6, "dict table paging")
+        page = ev[-1]["data"]
+        expect(len(page["rows"]) == 2 and page["rows"][0][0] == 0.6 and page["index"] == ["dog", "accuracy"], "dict table paging keeps the row labels")
 
         ev = request("exec", code="{'lr': 0.01, 'epochs': 10, 'name': 'run-a'}", file="t.py", startLine=1, scope="cell")
         expect(ev[0]["payload"]["kind"] == "table" and ev[0]["payload"]["columns"][0]["name"] == "key", "flat dict → key/value table")
@@ -274,6 +348,105 @@ def main(python: str) -> int:
         expect(ev[-1]["data"] is None, "dataset_health ignores non-datasets")
         ev = request("dataset_health", name="no_such_name")
         expect(ev[-1]["data"] is None, "dataset_health ignores unknown names")
+
+        # Hypotheses: the target is a guess that is named as one, and the
+        # student's own choice replaces it.
+        expect(health["target"] == {"name": "survived", "how": "name", "why": "its name is a usual one for the column a model predicts"}, "the report says which column it took as the target, and why")
+        expect(found["imbalance"]["title"] == "Possible class imbalance in survived" and found["imbalance"]["detail"].startswith("The column survived looks like the target (its name is a usual one for the column a model predicts). If that is right, "), "imbalance on a guessed target reads as a hypothesis")
+        expect(found["leakage"]["title"] == "paid_out may leak the target" and found["leakage"]["detail"].startswith("The column survived looks like the target (") and "choose the target on this card" in found["leakage"]["detail"], "leakage on a guessed target reads as a hypothesis and says how to correct it")
+        chosen = request("dataset_health", name="sick", target="survived")[-1]["data"]
+        by_id = {f["id"]: f for f in chosen["findings"]}
+        expect(chosen["target"]["how"] == "chosen" and by_id["imbalance"]["title"] == "Class imbalance in survived" and by_id["imbalance"]["detail"].startswith("With survived as the target (your choice), "), "a chosen target is stated as the student's choice")
+        other = request("dataset_health", name="sick", target="age")[-1]["data"]
+        expect(other["target"]["name"] == "age" and not any(f["id"] in ("imbalance",) for f in other["findings"]) and not any(f["column"] == "paid_out" and f["id"] == "leakage" for f in other["findings"]), "choosing another target reruns the checks against it")
+        none = request("dataset_health", name="sick", target=False)[-1]["data"]
+        expect(none["target"]["how"] == "off" and not any(f["id"] in ("imbalance", "leakage") for f in none["findings"]), "with no target, nothing is inferred from one")
+        absent = request("dataset_health", name="sick", target="nope")[-1]["data"]
+        expect(absent["target"] == {"name": "nope", "how": "missing", "why": "there is no column called nope among those checked"}, "a chosen target that is not there is reported, not replaced by a guess")
+        last = request("exec", code="guess = pd.DataFrame({'f': rng.normal(size=n), 'g': rng.normal(size=n), 'kind3': (rng.random(n) < 0.95).astype(int)})", file="t.py", startLine=1, scope="cell")
+        guess = request("dataset_health", name="guess")[-1]["data"]
+        expect(guess["target"]["how"] == "last" and guess["target"]["why"] == "it is the last column and has only 2 distinct values" and "If that is right" in guess["findings"][0]["detail"], "a target guessed from position says so")
+        # Cleaning that keeps the shape: a second request reads the values as they are now.
+        request("exec", code="before = sick.shape\nsick['age'] = sick['age'].fillna(sick['age'].median())\nassert sick.shape == before", file="t.py", startLine=1, scope="cell")
+        again = request("dataset_health", name="sick")[-1]["data"]
+        expect(not any(f["id"] == "missing" for f in again["findings"]) and again["columns"][1]["missing"] == 0, "checking again after filling missing values (same shape) gives a new report")
+
+        # Row identity: every page carries the frame's own index labels.
+        code = (
+            "order = np.random.default_rng(7).permutation(500)\n"
+            "row_ids = [f'id-{i:04d}' for i in order]\n"
+            "vals = np.arange(500.0); vals[450] = 9999.0\n"
+            "shuffled = pd.DataFrame({'v': vals, 'half': np.arange(500) // 250}, index=row_ids)\n"
+            "shuffled"
+        )
+        tab = show(code)
+        ids = json.loads(show("import json\njson.dumps(row_ids)")["text"][1:-1])
+        loaded = list(tab["index"])
+        for start in (200, 400):
+            page = rows_of(tab["ref"], start)
+            loaded += page["index"]
+            expect(page["status"] == "ok" and page["rowStart"] == start and page["total"] == 500, f"page at {start} answers")
+        expect(loaded == ids and loaded[450] != 450, "500 shuffled string IDs: every page carries the real index labels")
+        page = rows_of(tab["ref"], 400, 100)
+        expect(page["rows"][50][0] == 9999.0 and page["index"][50] == ids[450], "the maximum on row 450 keeps its own ID after paging")
+        page = rows_of(tab["ref"], 0, 5, sortBy=0, descending=True)
+        expect(page["sorted"] is True and page["rows"][0][0] == 9999.0 and page["index"][0] == ids[450] and page["index"][1] == ids[499], "sorting covers all 500 rows: the maximum comes first, under its own ID")
+        page = rows_of(tab["ref"], 248, 4, sortBy=1, descending=True)
+        expect(page["index"] == [ids[498], ids[499], ids[0], ids[1]], "a later page of a sort continues the same stable order")
+        tab = show("num = pd.DataFrame({'v': np.arange(1000)})\nkept = num[num.v % 3 == 0]\nkept")
+        page = rows_of(tab["ref"], 200, 3)
+        expect(tab["index"][:3] == [0, 3, 6] and page["index"] == [600, 603, 606], "a filtered frame keeps its non-contiguous index on later pages")
+        tab = show("num")
+        page = rows_of(tab["ref"], 200, 3)
+        expect(page["index"] == [200, 201, 202] and page["rows"] == [[200], [201], [202]], "a default RangeIndex pages as 200, 201, 202")
+        tab = show("holes = pd.DataFrame({'x': [3.0, None, 1.0, None, 2.0], 'mixed': [1, 'a', 2.5, None, 'b']})\nholes")
+        up, down = rows_of(tab["ref"], 0, sortBy=0), rows_of(tab["ref"], 0, sortBy=0, descending=True)
+        expect([r[0] for r in up["rows"]] == [1.0, 2.0, 3.0, None, None] and [r[0] for r in down["rows"]] == [3.0, 2.0, 1.0, None, None] and down["index"] == [0, 4, 2, 1, 3], "missing values sort last in both directions")
+        page = rows_of(tab["ref"], 0, sortBy=1)
+        expect(page["sorted"] is False and page["rows"] == [] and page["status"] == "ok" and "cannot be put in one order" in page["message"], "a column that cannot be ordered declines the sort and says why")
+        tab = show("shuffled['v']")
+        page = rows_of(tab["ref"], 450, 1)
+        expect(tab["shape"] == [500, 1] and page["index"] == [ids[450]] and page["rows"] == [[9999.0]], "a Series pages with its index too")
+        tab = request("inspect", expression="shuffled.half")[-1]["data"]
+        expect(rows_of(tab["ref"], 499, 1)["index"] == [ids[499]], "a column looked at by name can still be paged")
+
+        # Memory: a displayed DataFrame is only weakly held.
+        request("exec", code="heavy = pd.DataFrame({'a': np.zeros(1000)})\nheavy_alive = weakref.ref(heavy)", file="t.py", startLine=1, scope="cell")
+        tab = show("heavy")
+        expect(show("heavy")["ref"] == tab["ref"], "showing the same DataFrame twice keeps one entry")
+        request("exec", code="del heavy\n0", file="t.py", startLine=1, scope="cell")
+        expect(show("gc.collect(); heavy_alive() is None")["text"] == "True", "del frees a displayed DataFrame")
+        page = rows_of(tab["ref"], 200)
+        expect(page["status"] == "gone" and page["rows"] == [] and "no longer in memory" in page["message"], "its later pages say the table is no longer in memory")
+        tab = show("pd.DataFrame(np.zeros((5, 3000)))")
+        expect(tab["shape"] == [5, 3000] and len(tab["columns"]) == 200 and len(tab["rows"][0]) == 200 and sum(1 for c in tab["columns"] if c["stats"]) == 50, "a 3000-column frame: 200 columns sent, 50 summarised")
+        expect(any("first 200 of 3,000 columns" in n for n in tab["notes"]) and len(rows_of(tab["ref"], 0)["rows"][0]) == 200, "and its notes and later pages agree")
+        tab = show("pd.DataFrame({'t': ['y' * 50000, 'short']}, index=['k' * 1000, 'b'])")
+        expect(len(tab["rows"][0][0]) == 301 and len(tab["index"][0]) == 301 and tab["rows"][1][0] == "short" and any("cut short" in n for n in tab["notes"]), "long text cells and labels are cut, with a note")
+        expect(any("cut short" in n for n in rows_of(tab["ref"], 0)["notes"]), "a later page with cut text carries the note too")
+
+        # Guesses from shape: the plain view unless something supports another.
+        arr = show("adjacency = np.array([[0, 1, 1, 0], [1, 0, 0, 1], [1, 0, 0, 1], [0, 1, 1, 0]])\nadjacency")
+        expect(arr["kind"] == "array" and arr["asMatrix"]["kind"] == "matrix" and arr["asMatrix"]["samples"] is False and "because" not in arr["asMatrix"], "a square array of whole numbers stays an array; the confusion matrix is only on offer")
+        arr = show("src = np.array([0, 0, 1, 2]); dst = np.array([1, 2, 3, 3])\nnp.array([[0, 1, 1, 0], [0, 0, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0]])")
+        expect(arr["kind"] == "array" and arr["asMatrix"]["samples"] is True, "matching counts from lists not named like labels (edge ends) are not taken as evidence")
+        expect("y_true and y_pred in your variables give exactly these counts" in mat["because"] and mat["neutral"]["kind"] == "array" and mat["neutral"]["shape"] == [3, 3], "an automatic confusion matrix says what it rests on and carries the plain array")
+        ct = show("ct")
+        expect("y_true and y_pred" in ct["because"] and ct["neutral"]["kind"] == "table" and ct["neutral"]["index"] == [0, 1, 2], "a crosstab of known label lists says so and carries the plain table")
+        ct = show("pd.crosstab(pd.Series(list('aabbc'), name='true'), pd.Series(list('abbbc'), name='pred'))")
+        expect(ct["kind"] == "matrix" and "pd.crosstab" in ct["because"] and "rows (true) and columns (pred)" in ct["because"] and ct["samples"] is False, "a named crosstab says why it is read as a confusion matrix")
+        tab = show("pd.DataFrame(adjacency, index=list('abcd'), columns=list('abcd'))")
+        expect(tab["kind"] == "table" and tab["asMatrix"]["labels"] == ["a", "b", "c", "d"], "a square labelled DataFrame without names stays a table; the matrix is on offer")
+        expect("usual layout of a batch of images (N, C, H, W)" in im4["because"] and im4["neutral"]["kind"] == "array", "a 4-D image batch says why and carries the plain array")
+        expect("uint8" in im["because"], "uint8 pixels are the evidence for a 3-D image stack")
+        arr = show("volume = np.random.default_rng(2).normal(size=(3, 10, 12))\nvolume")
+        expect(arr["kind"] == "array" and arr["shape"] == [3, 10, 12] and isinstance(arr.get("imagesRef"), str), "a 3-D float array is an array; images are only on offer")
+        view = request("view_as", ref=arr["imagesRef"], view="images")[-1]["data"]
+        expect(view["status"] == "ok" and view["payload"]["kind"] == "images" and view["payload"]["layout"] == "CHW" and view["payload"]["count"] == 1, "asking for images draws them")
+        request("exec", code="del volume\n0", file="t.py", startLine=1, scope="cell")
+        request("exec", code="gc.collect()\n0", file="t.py", startLine=1, scope="cell")
+        view = request("view_as", ref=arr["imagesRef"], view="images")[-1]["data"]
+        expect(view["status"] == "gone" and "no longer in memory" in view["message"], "asking after the array was deleted says it is gone")
     else:
         print("skip rich checks (numpy/pandas/matplotlib missing)")
 
