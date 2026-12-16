@@ -194,7 +194,7 @@ export default function DocxView(props: { path: string; pinned?: boolean }) {
           ref={(el) => (input = el)}
           class="sp-docx__find"
           type="search"
-          placeholder="Find in document"
+          placeholder={props.pinned ? "Find" : "Find in document"}
           aria-label={`Find in ${baseName(props.path)}`}
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}

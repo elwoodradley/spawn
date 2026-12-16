@@ -50,6 +50,7 @@ import {
   HANDOUT_DEFAULT,
   handoutCollapsed,
   handoutFits,
+  readHandoutInTab,
   handoutWidth,
   installHandout,
   pinnedHandout,
@@ -245,10 +246,13 @@ export default function App() {
                         title={
                           handoutFits(centerWidth())
                             ? `Show the handout (${baseName(path)})`
-                            : "Make the window wider to show the handout beside your code"
+                            : "There is no room for the handout beside your code. Click to read it in a tab, or make the window wider."
                         }
-                        disabled={!handoutFits(centerWidth())}
-                        onClick={() => setHandoutCollapsed(false)}
+                        onClick={() =>
+                          handoutFits(centerWidth())
+                            ? setHandoutCollapsed(false)
+                            : readHandoutInTab()
+                        }
                       >
                         <Icon name="chevron-right" size={14} />
                         <span>Handout</span>

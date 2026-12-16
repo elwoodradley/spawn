@@ -25,6 +25,7 @@ const {
   handoutMax,
   pinHandout,
   pinnedHandout,
+  readHandoutInTab,
   reopenPinned,
   setRecentTabsSource,
   unpinHandout,
@@ -181,5 +182,16 @@ describe("opening the pinned handout again", () => {
   it("does nothing when no handout is pinned", () => {
     reopenPinned();
     expect(tabs()).toHaveLength(3);
+  });
+});
+
+describe("a window too narrow for the handout", () => {
+  it("puts the document back in a tab and shows it", () => {
+    setActiveFilePath("/p/sudoku.py");
+    pinHandout(DOC, { available: 1600 });
+    readHandoutInTab();
+    expect(pinnedHandout()).toBeNull();
+    expect(activeFilePath()).toBe(DOC);
+    expect(tabs().some((t) => t.path === DOC)).toBe(true);
   });
 });

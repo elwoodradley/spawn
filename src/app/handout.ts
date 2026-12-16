@@ -124,6 +124,17 @@ export function unpinHandout(): void {
   placementBefore = null;
 }
 
+/**
+ * The window is too narrow for a handout beside the code. The document must
+ * still be readable, so it goes back to a tab and that tab is shown.
+ */
+export function readHandoutInTab(): void {
+  const path = pinnedHandout();
+  if (path === null) return;
+  unpinHandout();
+  setActiveFilePath(path);
+}
+
 /** Forget the pin without restoring a tab: its project has gone. */
 export function clearHandout(): void {
   setPinnedHandout(null);
