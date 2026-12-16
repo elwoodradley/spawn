@@ -37,17 +37,26 @@ src/                         TypeScript, SolidJS
               omarchy.ts (the theme that follows Omarchy's palette)
   app/        state (project root, tabs, active file), command registry,
               keybindings, clutch.ts (session persistence), Welcome (the
-              start page), examples.ts (Try an example)
-  editor/     CodeMirror setup, document registry, dirty tracking, save
-  brood/      project tree model, file open, watcher
-  viewer/     read-only tabs for .docx handouts (mammoth → sanitized HTML)
+              start page), examples.ts (Try an example), handout.ts and
+              handoutCommands.ts (the pinned handout), OutsideBanner (the
+              notice for a file that is not part of the project)
+  editor/     CodeMirror setup, document registry, dirty tracking, save;
+              lineLength.ts (the status bar's character count), lineSelect.ts
+              and lineNumbers.ts (selecting lines and Python blocks from the
+              line numbers)
+  brood/      project tree model, file open, watcher, find in files, delete
+              (to the Trash)
+  viewer/     .docx handouts, read-only, in a tab or pinned beside the code
+              (mammoth → sanitized HTML), each with its own find and zoom
   pool/       Interactive Console: protocol (display payloads), live
               client, cell commands, Variables pane
   spawn/      run controller, output model, croak.ts (traceback parser),
               metrics parser for the Metrics panel (loss curves, tqdm, epochs),
-              health.ts (training problems in words), runHistory + runStore
-              (runs with code snapshots, persisted per project), compare.ts
-              and diff.ts (what changed between two runs)
+              health.ts and healthText.ts (training notes: what was seen,
+              then what it can mean), runHistory + runStore (runs with a copy
+              of the saved file Python ran, persisted per project),
+              compare.ts, environmentDiff.ts and diff.ts (what changed
+              between two runs)
   output/     the results: Output console with the answer box, Metrics tab
               with live charts, rich blocks, HealthStrip, CompareView
   lsp/        pyright over LSP: server lifecycle, client, transport,
@@ -73,6 +82,9 @@ src-tauri/src/
               reading and watching Omarchy's palette
   menu.rs     the macOS menu bar
   nav.rs      cancels navigation away from the app's own pages
+  trash.rs    move a file or folder to the Trash (macOS: ~/.Trash; Linux:
+              `gio trash`; Windows: not implemented, the caller asks about
+              a permanent delete)
   lsp/        start a language server, Content-Length framing, send, stop
   proc/       start a child, stream output over a Channel, stdin, kill
   pool/       pool.py (the Interactive Console kernel, stdlib only), socket
@@ -401,8 +413,12 @@ covered end to end by `pool_test.py`.
 
 **Testing without SPAWN.** `python src-tauri/src/pool/pool_test.py <python>`
 hosts the kernel from a tiny socket server and checks echo, persistence,
-tracebacks, inspect, tables, figures, arrays, both interrupt paths and clean
-shutdown.
+tracebacks, inspect, tables (row labels on every page, whole-table sorting,
+stale references), figures, arrays and the views offered for them, dataset
+checks, both interrupt paths and clean shutdown. It is not part of
+`npm run check` or CI; run it by hand when `pool.py` or `pool_health.py`
+changes. The checks that need numpy, pandas and matplotlib are skipped when
+the interpreter does not have them.
 
 ## Roadmap and honest risks
 
@@ -420,7 +436,13 @@ CodeMirror package) owns document sync, position mapping and request
 correlation behind a small `Transport` interface; our work is a stdio
 transport and pyright's lifecycle. See `src/lsp/`.
 
-**Phase 4**: debugger over DAP with debugpy.
+**Phase 4**: debugger over DAP with debugpy. _Superseded by the Phase 2
+proposal, pending the owner's decision._ [PHASE2_PROPOSAL.md](PHASE2_PROPOSAL.md)
+recommends a debugger built on the standard library's `bdb` instead. Nothing
+is built either way.
+
+The phase numbers in this section are the older plan's. The current plan is
+the Now / Next / Later list at the top of [ROADMAP.md](ROADMAP.md).
 
 Risks to keep in view:
 

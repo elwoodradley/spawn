@@ -57,6 +57,26 @@ check, cargo test. Individual pieces: `npm run lint`, `npm test`,
 The docs use plain commands. No bash heredocs anywhere, because the maintainer
 lives in fish.
 
+### The console tests
+
+The Interactive Console's Python side (`src-tauri/src/pool/pool.py` and
+`pool_health.py`) has its own end-to-end test. It is not part of
+`npm run check` and CI does not run it, so run it yourself whenever you touch
+either file:
+
+```
+python3 src-tauri/src/pool/pool_test.py <python>
+```
+
+`<python>` is the full path of the interpreter to test against, for example
+`.venv/bin/python`. The script starts `pool.py` under that interpreter, talks
+to it over a local socket the way SPAWN does, prints each check and exits
+non-zero if one fails. The table, array, figure and dataset checks need
+numpy, pandas and matplotlib in that interpreter and are skipped without
+them. Run it twice: once with those packages, and once with a bare Python
+3.9, the oldest version SPAWN supports. `pool.py` must stay standard library
+only.
+
 ## Terminology
 
 User-facing text uses standard Python and IDE terms, the ones a student meets
@@ -77,6 +97,66 @@ Some internal identifiers still carry older names from before this rule:
 command ids such as `brood.open`, and the CSS variable `--sp-color-croak`.
 Leave them until a deliberate migration; never let them leak into UI strings.
 New code uses conventional names.
+
+`src/app/terminology.test.ts` enforces this. It scans every string literal
+and piece of JSX text under `src/` for the retired words (brood, clutch,
+pool, metamorphosis, croak, spawn as a verb) and fails `npm test` when one
+would reach a user. Every user-visible string must pass it. If a string
+legitimately contains one of the words and is never shown (a command id, a
+settings key), add a narrow pattern to the test's `ALLOWED` list; do not
+loosen the scan.
+
+## Observations and guesses
+
+SPAWN tells students things about their code, data and training runs. Some
+of those are facts SPAWN read off the screen or the disk. Others are
+interpretations. A student must be able to tell which is which, so they are
+worded differently. This applies to every note, card, caption and tooltip.
+
+1. **Observation first.** Say what was seen and where, with the numbers:
+   "Validation loss was lowest at epoch 13 and has risen over the 5 epochs
+   since, while training loss kept falling."
+2. **Possibility second.** Say what it can mean, as a possibility: "This can
+   indicate overfitting." Use "can", "may" or "possible". Never state a
+   cause as a fact; SPAWN sees printed numbers, not the model.
+3. **Claim only what there is evidence for.** A lowest point on a curve is
+   not a saved checkpoint. A square array of whole numbers is not
+   necessarily a confusion matrix.
+4. **Offer a guess as a choice.** When SPAWN has to assume something (which
+   column is the target, whether an array is a confusion matrix or a batch
+   of images), show the neutral view by default or label the assumption as a
+   guess with its reason, and give the student a control to change it:
+   "View as confusion matrix", the "Target column" list.
+5. **Say where a result came from and what it leaves out.** A dataset card
+   names the cell and time it describes. A kept run says it holds the file
+   that ran and not its imports, data or packages. Check says what a passing
+   check does not show.
+
+Keep the words pure and tested: `src/spawn/healthText.ts`,
+`src/output/rich/views.ts`, `src/dataset/describe.ts`,
+`src/check/model.ts` and `src/spawn/environmentDiff.ts` are the patterns to
+follow. Everything stays a fixed rule that runs locally. No model writes or
+chooses these sentences.
+
+## Evidence
+
+When you report that something works, say how you know. SPAWN's records keep
+five kinds of evidence apart, and a pull request should too:
+
+- **automated test**: a named test that fails without the change;
+- **seen in the running app**: you did it by hand in a built app, on a named
+  operating system;
+- **source inspection**: you read the code and it should work;
+- **pending verification**: believed done, hands-on check still to do;
+- **unresolved**: known not to work, or not known.
+
+A count of passing tests is not hands-on evidence, and the two are recorded
+separately. Unit tests do not show that a gesture feels right, that a pane
+lays out on WebKitGTK, or that the Trash works on Windows. List what you
+tried by hand, and on which system, apart from the test results. Leave what
+you could not try as "pending verification" with the steps someone else can
+follow. [docs/PHASE1_CHECKLIST.md](docs/PHASE1_CHECKLIST.md) is the worked
+example, and `POLISH_AUDIT.md` uses the same separation for its entries.
 
 ## Conventions
 
@@ -136,6 +216,8 @@ Buttons, menus, the palette and keybindings all go through `runCommand`.
 2. Register it once at startup next to its module's other commands.
 3. Add a test if the `run` function has logic worth testing; the registry and
    chord parser are already covered.
+4. Document it. A new gesture needs a keyboard alternative, and both go in
+   `docs/GUIDE.md` (the section for the feature and the shortcut tables).
 
 ### Adding a built-in theme
 

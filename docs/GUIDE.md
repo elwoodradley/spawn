@@ -1,7 +1,7 @@
 # SPAWN: what it is, who it is for, and how to use it
 
-_Status: 0.1, not yet released (December 2026). Everything below is built
-unless marked "not yet"._
+_Status: 0.1, not yet released (December 2026). There is no download; SPAWN
+is built from source. Everything below is built unless marked "not yet"._
 
 ## What SPAWN is
 
@@ -13,36 +13,59 @@ JSON token files, down to the plot colours.
 What makes it different from a general Python editor is what happens when you
 run code:
 
-- **Run.** Press F5 (or the Run button) and the file runs as a fresh process
+- **Run.** Press F5 (or the Run button) and the file runs in a fresh Python
   with its output streaming into the results panel beside the code. Programs
   that call `input()` work: the question appears in the results with a box to
   type your answer. Traceback lines in your own files are clickable. You never
   leave the window for a terminal.
-- **The Interactive Console.** A persistent Python kernel. Shift+Enter runs the `# %%` cell
-  under the cursor into the same live namespace, so you load a dataset once
-  and iterate on the model. Plain `.py` files, no notebook format, nothing to
-  install in your environment.
-- **It shows the right thing.** A bare value at the end of a cell renders by
-  its shape and type, with no plot code: matplotlib figures inline, pandas and
-  polars DataFrames as real scrollable tables, numpy and torch arrays as cards
-  with stats and a heatmap, a square integer matrix as a labelled confusion
-  matrix, an image batch as a thumbnail grid, a dict of metrics as a table.
+- **The Interactive Console.** A Python that stays open and remembers your
+  variables. Shift+Enter runs the `# %%` cell under the cursor in it, so you
+  load a dataset once and try things on it. Plain `.py` files, no notebook
+  format, nothing to install in your environment.
+- **The console shows values by what they are.** In the Interactive Console, a
+  bare value at the end of a cell is drawn by its type, with no plot code:
+  matplotlib figures inline, pandas and polars DataFrames as scrollable
+  tables, numpy and torch arrays as cards with stats and a heatmap, a dict of
+  metrics as a table. A confusion matrix or a grid of images is one click
+  away when SPAWN cannot be sure that is what the array is. Under Run (F5) a
+  DataFrame prints as text, the way Python prints it; charts from
+  `plt.show()` appear under both.
 - **The Metrics tab.** While a training script prints `loss: 0.23`, `epoch 3/10`
   or a tqdm bar, SPAWN draws live curves, pairs `loss` with `val_loss` on one
-  chart with the gap shaded, tracks rate and ETA, and keeps the last runs to
-  overlay for comparison.
+  chart with the gap shaded, tracks rate and ETA, and keeps the last few runs
+  of the project (five unless you change it) to overlay and compare.
 - **Environment awareness.** The status bar always shows the interpreter,
   Python version, numpy and torch versions, the torch device (cuda / mps /
   cpu), GPU memory and system memory.
-- **Handouts.** A `.docx` opens as a readable tab beside your code, so an
-  assignment's instructions and pseudocode are right there.
+- **Handouts.** A `.docx` opens as a readable tab, and **Pin Handout** keeps
+  it on the left of your code while you edit and run, so an assignment's
+  instructions and pseudocode stay in view.
+
+## Run and the Interactive Console are two different things
+
+This is the one idea worth learning before you run anything.
+
+|                               | Run (F5)                              | The Interactive Console (Shift+Enter)     |
+| ----------------------------- | ------------------------------------- | ----------------------------------------- |
+| What runs                     | The whole file, from the top          | One `# %%` cell, a selection, or the file |
+| Which Python                  | A fresh one every time                | One that stays open until you restart it  |
+| Variables from last time      | Gone. Each run starts with nothing    | Still there                               |
+| A DataFrame as the last value | Not shown. `print(df)` prints text    | A scrollable table                        |
+| Values beside the code        | No                                    | Yes                                       |
+| Good for                      | Checking the program works on its own | Loading data once and trying things on it |
+
+The difference matters when something works in the console and then fails
+under Run. The console may still hold a variable from a cell you ran earlier,
+or from a line you have since deleted. Run does not have it. Run, and Check
+(F6), show what your teacher will see: the file as it is, in a Python that
+remembers nothing.
 
 ## Who it is for
 
 - **Students in ML and AI courses.** Assignments arrive as a `.docx` and a
-  starter `.py`. You read the handout in one tab, write the code in the next,
-  run it with F5, and see the loss curve, confusion matrix or DataFrame without
-  writing a single line of matplotlib. `input()`-driven programs from
+  starter `.py`. You pin the handout beside the code, write the code, run it
+  with F5, and see the loss curve without writing a line of matplotlib; the
+  Interactive Console shows a DataFrame as a table. `input()`-driven programs from
   introductory courses work too.
 - **Practitioners iterating on models.** Load data once into the Interactive
   Console, run cells as you change the model, watch train and val diverge in
@@ -53,8 +76,8 @@ run code:
   and plots change together. 22 ship, plus an Omarchy theme that follows the
   system theme on Omarchy.
 
-It is not trying to be VS Code. A debugger is the next phase; the
-run-and-inspect loop is where it aims to be the best tool available.
+It is not trying to be VS Code. There is no debugger yet: one is proposed
+(see [ROADMAP.md](ROADMAP.md)) and not built.
 
 ## Install
 
@@ -143,7 +166,9 @@ comes back next time.
   is doing: idle, running, finished, or ended with an error. Settings ›
   Appearance › "Show the SPAWN character" replaces it with a plain dot.
 - **The status bar** along the bottom shows whether a program is running,
-  which Python is in use, and whether code help is on.
+  which Python is in use, whether code help is on, and where the cursor is:
+  `Ln 12, Col 5 · 83 chars` means line 12, column 5, on a line that is 83
+  characters long.
 
 ### Things worth knowing on day one
 
@@ -159,8 +184,10 @@ comes back next time.
   page or a chat can contain tab characters, which look the same as spaces
   but are not; if Python reports mixed tabs and spaces, delete the
   indentation on those lines and press Tab again.
-- **Deleting.** Delete in Files removes the file for good. It does not go to
-  the Trash. SPAWN asks first.
+- **Deleting.** Delete in Files moves the file or folder to the Trash, and you
+  can get it back from there. SPAWN asks first. Where SPAWN cannot use the
+  Trash (on Windows for now, or on Linux without the `gio` tool) it says so
+  and asks a second time before deleting for good.
 - **Which files open.** Text files open in the editor: `.py`, `.txt`, `.csv`,
   `.json`, `.md` and so on, as long as they are UTF-8 text and under 50 MB. A
   Word `.docx` opens as a read-only tab. Excel files, PDFs and other files
@@ -176,9 +203,27 @@ comes back next time.
 ☰ › File › Open project… (Ctrl+Shift+O), or drag the folder onto the window.
 Press **Files** in the top bar (Ctrl+B) to show the list of files. Right-click
 a file or folder for new file, new folder, rename, delete, copy path, or "Run
-File". Delete is permanent: the file does not go to the Trash, and the prompt
-says so. Ctrl+P opens any file by fuzzy name; Ctrl+Shift+F searches inside
+File". Ctrl+P opens any file by fuzzy name; Ctrl+Shift+F searches inside
 files. ☰ › File › Close project goes back to the start page.
+
+**Delete moves to the Trash.** The prompt offers "Move to Trash" or "Keep".
+On macOS the file goes into your Trash folder; open the Trash in Finder and
+drag it back out (Finder's "Put Back" is not available for it). On Linux
+SPAWN uses the `gio trash` tool that GTK desktops have. If the Trash cannot
+be used (Windows for now, a Linux system without `gio`, a file on another
+disk on macOS), a second prompt says why and offers "Delete for good" or
+"Keep". Deleting for good cannot be undone. If a file you delete has unsaved
+changes, the prompt says they will be lost; the Trash holds the last saved
+version.
+
+**Find in files skips large files.** A file over 2 MB is treated as data and
+is not searched. The line under the search box says how many were skipped.
+
+**A file that is not part of the project.** If you open a file from another
+folder while a project is open, a notice above the editor says the file is
+not part of the project and names the Python it will run with: the
+project's. If that folder has its own environment, press **Open its folder
+as the project** and SPAWN switches to it.
 
 SPAWN keeps a file's line endings (Windows CRLF stays CRLF) and its byte-order
 mark. A file changed by another program reloads when you come back to SPAWN;
@@ -216,7 +261,11 @@ numpy and torch versions and the torch device once the interpreter is probed.
 ### 3. Run a file (fresh process)
 
 F5 or the Run button in the top bar runs the active `.py` file from the file's
-own folder. Every open file is saved first (a setting). Output streams into
+own folder, in a fresh Python that knows nothing about earlier runs or the
+Interactive Console. Every open file is saved first. If you turn that off
+(Settings › Run › "Save all files before running") and the file has unsaved
+changes, Python runs the last saved version, and a line in the output says
+so. Output streams into
 the **Output** tab of the results: what the program prints in the normal
 colour, its error stream in amber, tracebacks in the error colour. Traceback
 lines that point into your own files are links that jump to the line; lines
@@ -301,9 +350,35 @@ current file the way a grader will see it and shows a checklist in the
   fine.
 - **Tests.** If the project has `tests.py`, `test_*.py`, `*_test.py` or a
   `tests/` folder, they run with pytest when it is installed in the
-  interpreter, otherwise with `unittest`. The check says how many passed and
-  how many failed, with the full output underneath. A `testCommand` in
-  `.spawn/project.json` replaces both.
+  interpreter, otherwise with `unittest`. The full output is underneath. A
+  `testCommand` in `.spawn/project.json` replaces both.
+
+**How the Tests line reads.** The counts are the test runner's own, and a
+skipped test is never counted as a pass:
+
+| What happened                                  | Colour | The line says                                                  |
+| ---------------------------------------------- | ------ | -------------------------------------------------------------- |
+| Every test that ran passed                     | green  | how many passed, then how many were skipped, if any            |
+| Some failed or had errors                      | red    | how many of the total failed, had errors, passed, were skipped |
+| Every test was skipped                         | yellow | that no tests ran, and how many were skipped                   |
+| Test files exist but hold no tests             | yellow | that no tests were found to run                                |
+| A test file could not be imported              | red    | that the tests could not be loaded                             |
+| The tests need pytest and this Python has none | yellow | that no tests ran because pytest is not installed              |
+| The project has no test files                  | grey   | that there is nothing to run                                   |
+
+Tests marked as expected failures (xfail) are listed separately too. A
+yellow Tests line is not a pass: nothing was checked.
+
+**What was checked.** Under the checklist one line states the facts: which
+file ran (as saved on disk, or "the last saved version" if you had unsaved
+changes), which Python with its full path, and in which folder. Compare
+them with what your course asks for.
+
+**What a passing check shows, and what it does not.** A passing check shows
+that the file runs from a fresh start and that its tests pass on this
+computer. It does not show that the program is correct for other inputs, and
+it cannot know what your teacher's own tests look for. The same sentence is
+shown with every result.
 
 Cancel stops whatever is running. The check never touches the Output tab or
 the Metrics tab.
@@ -370,16 +445,46 @@ across runs until you restart it from ☰ › Console. Ctrl+Shift+. interrupts a
 running cell. A bare expression at the end of a cell echoes its value, and
 the value renders by its type:
 
-| Value                                                                                            | Renders as                                                                                                        |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| matplotlib figure, or any `plt.show()`                                                           | the figure inline, on the theme's plot colours, every figure in order                                             |
-| pandas / polars DataFrame or Series                                                              | scrollable table: dtypes, null counts, stats on hover, sort, more rows on scroll                                  |
-| numpy / torch / jax array                                                                        | card: shape, dtype, device, min / max / mean / std / NaNs, heatmap preview                                        |
-| square non-negative integer matrix (`confusion_matrix`)                                          | labelled heatmap with totals, accuracy, per-class precision / recall / f1; click a cell to list the samples in it |
-| array shaped (N, C, H, W), (N, H, W, C), (N, H, W), (C, H, W)                                    | thumbnail grid                                                                                                    |
-| dict of dicts of numbers (`classification_report(output_dict=True)`), flat dict, list of records | table                                                                                                             |
-| anything with `_repr_html_` / `_repr_png_` / `_repr_svg_`                                        | that, sandboxed                                                                                                   |
-| everything else                                                                                  | its repr                                                                                                          |
+| Value                                                                                            | Renders as                                                                                              |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| matplotlib figure, or any `plt.show()`                                                           | the figure inline, on the theme's plot colours, every figure in order                                   |
+| pandas / polars DataFrame or Series                                                              | scrollable table: its own row labels, dtypes, null counts, stats on hover, sort, more rows on scroll    |
+| numpy / torch / jax array                                                                        | card: shape, dtype, device, min / max / mean / std / NaNs, heatmap preview                              |
+| square array of whole numbers that could be a confusion matrix                                   | the array card, with a **View as confusion matrix** button (see below)                                  |
+| 4-D array shaped like a batch of images: (N, C, H, W) or (N, H, W, C)                            | thumbnail grid, with a line saying why and a button back to the array card                              |
+| 3-D array that could be images: (N, H, W) or (C, H, W)                                           | thumbnail grid if it is `uint8`; otherwise the array card, with a **View as images** button (see below) |
+| dict of dicts of numbers (`classification_report(output_dict=True)`), flat dict, list of records | table                                                                                                   |
+| anything with `_repr_html_` / `_repr_png_` / `_repr_svg_`                                        | that, sandboxed                                                                                         |
+| everything else                                                                                  | its repr                                                                                                |
+
+**Tables.** The left column of a pandas table shows the DataFrame's own row
+labels (its index) on every page, so a filtered or shuffled table keeps the
+labels it has in Python. Click a column heading to sort by it; click again
+for the other direction, and a third time to stop sorting. A caption above
+the table says what was sorted:
+"across all 500 rows" when the Interactive Console sorted the whole table,
+or "among the 200 rows loaded so far (of 500)" with the reason when it could
+not (a polars table, more than two million rows, or a column that mixes
+types). **Clear sort** puts the rows back. If more rows cannot be loaded, the
+table says why, keeps the rows it has and offers **Retry**. A table from
+before the console was restarted says so and asks you to run the cell again.
+Very wide or very large tables are cut down, and a note under the table says
+how: the first 200 columns are shown, statistics cover the first 50 columns
+and the first 1,000,000 rows, and a text cell is cut at 300 characters.
+
+**View as confusion matrix, View as images.** A shape does not say what an
+array means. A square array of whole numbers may be a confusion matrix, but
+it may also be a distance table or a small picture. So SPAWN shows the plain
+array card and offers the other view as a button: **View as confusion
+matrix** (totals, accuracy, per-class precision, recall and f1) or **View as
+images** (a thumbnail grid). Choose
+it if you know that is what the array is; a second button goes back. SPAWN
+picks the special view by itself only when something supports it, and then a
+line above it says why, starting "Shown as a confusion matrix because" or
+"Shown as images because". Examples: a `pd.crosstab` whose rows and columns
+are both named; two lists among your variables, named the way labels
+usually are, that give exactly these counts; a 4-D array in the usual shape
+of an image batch; a 3-D array stored as `uint8`, the usual type for pixels.
 
 Beside **Files**, the **Variables** tab lists every variable with its shape or value,
 most recently changed first; click one to inspect it. Hovering a name in the
@@ -387,18 +492,32 @@ editor while the console is idle shows a compact card with the same
 information.
 
 **Values next to your code.** After a cell, a selection or the whole file
-runs in the Interactive Console, each line that assigns a variable shows what
-it now holds, faintly, at the end of the line: `x = data[:, 2]  → (400,)
-float64`. Arrays and tensors show shape and dtype (and the device for torch),
-a DataFrame shows `rows×cols`, a number shows its value, a string a short
-repr, a list or dict its length (`list[400]`), a model its class name and
-parameter count. Hover a value for the full summary. The values are the
-console's current variables, so a name re-assigned by a later cell updates
-everywhere it appears; assignments inside `def` and `class` bodies are not
-globals and get nothing. Editing a line hides its value until you run it
-again, switching tabs keeps them, and restarting the console clears them all.
-Only the Interactive Console feeds this: a fresh-process run with F5 shows
-nothing beside the code. Turn it off with ☰ › View › Inline values, "Toggle
+runs in the Interactive Console, a faint label at the end of a line shows
+what a variable holds: `x = data[:, 2]  → (400,) float64`. Arrays and
+tensors show shape and dtype (and the device for torch), a DataFrame shows
+`rows×cols`, a number shows its value, a string a short repr, a list or dict
+its length (`list[400]`), a model its class name and parameter count. Hover a
+label for the full summary.
+
+A label means **what the console holds now**. It is not a record of what
+that line did when it ran. To keep that honest, SPAWN shows each name at most
+once, and leaves the label out when it cannot be sure:
+
+- A name is labelled on the last line that assigned it, in the run that
+  assigned it most recently. If `total = 0` is followed later by
+  `total = total + 45`, only the later line gets a label.
+- The variable of a `for` loop (`for i in ...`) is never labelled.
+- A line inside an `if` or a loop is labelled only when the run visibly
+  created or changed the variable, and not at all when two such lines assign
+  the same name.
+- A cell that ended with an error labels nothing.
+- Assignments inside `def` and `class` bodies get nothing.
+
+So a loop that adds up a total shows no label on the line inside the loop.
+The **Variables** tab always has the full list. Editing a line hides its
+label until you run it again, switching tabs keeps the labels, and
+restarting the console clears them all. Only the Interactive Console feeds
+this: a run with F5 shows nothing beside the code. Turn it off with ☰ › View › Inline values, "Toggle
 Inline Values" in Search all commands, or Settings › Editor › "Show values
 beside the code".
 
@@ -408,24 +527,40 @@ card appears after the cell's output: `Dataset check: df · 400 rows × 5
 columns`. It lists, in plain words, what could trip up a model:
 
 - **Missing values**, counted per column ("age: 12 missing of 400 (3%)").
-- **Class imbalance** on the likely target column (a column named `target`,
-  `label`, `y`, `class`, `species`, `survived`, `diagnosis` and the like, or
-  a last column with few distinct values): "90% of rows are class 0, so 90%
-  accuracy means the model may have learned nothing."
-- **Leakage**: a column that matches the target almost exactly (correlation
-  ≥ 0.99, or one value per class) "may be the answer in disguise".
+- **Possible class imbalance** in the target column: one class holds most of
+  the rows, so a model can score well by always answering that class.
+- **Possible leakage**: a column that matches the target almost exactly
+  (correlation ≥ 0.99, or one value per class) may be the answer in disguise.
 - **Features on very different scales**: the widest and narrowest numeric
   columns when they differ by 1000× or more; scaling helps most models.
 - **Duplicate rows**, **constant columns**, a column that **looks like an
   ID** (a different whole number in every row), and **text that looks
   numeric** (strings like `"12.5"` that need `pd.to_numeric`).
 
+**The target is a guess, and you can correct it.** Class imbalance and
+leakage are judged against a target column: the one you want to predict.
+SPAWN guesses it from the name (`target`, `label`, `y`, `class`, `species`,
+`survived`, `diagnosis` and the like) or takes a last column with few
+distinct values. The card says "Target (a guess)", names the column and
+gives the reason. If the guess is wrong, pick the right column in the
+**Target column** list on the card, or **No target** if there is none, or
+**Guess for me** to go back. The card is checked again with your choice.
+Because the target is a guess, findings that depend on it are worded as
+possibilities.
+
+**Check again.** A card describes one moment, and says which: the time, and
+the cell (file and line) that had just run. Later changes are not in it. A
+fix that keeps the shape, such as filling in missing values, does not make a
+new card appear, so press **Check again** on the card to check the variable
+as it is now. The card then says it was checked again at your request.
+
 A clean frame says **No problems found**. **Columns** folds out a table of
 type, missing and distinct counts per column. Big frames are checked on their
 first 50 000 rows and the card says so; the checks stop after 200 ms so they
-never slow a cell down. Each variable is checked once, and again only when
-its shape or size changes; at most three new datasets are checked per cell.
-**Don't check this variable again** silences one variable for the session.
+never slow a cell down. Each variable is checked by itself once, and again
+when its shape or size changes; at most three new datasets are checked per
+cell. **Don't check this variable again** silences one variable for the
+session.
 Settings › Run › Interactive Console turns the checks off. The checks are
 fixed rules, not a model, and they run inside your own interpreter.
 
@@ -444,6 +579,26 @@ going. SPAWN switches to it by itself only when the run looks like training (a
 name such as loss or accuracy, a tqdm bar, or epoch progress); a setting
 turns that off.
 
+These common ways of printing are read:
+
+| You print                            | SPAWN reads                                                       |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `loss: 0.234` or `loss=0.234`        | a point on the `loss` curve                                       |
+| `train_loss=0.1234 val_loss=0.2345`  | two curves on one chart, training and validation                  |
+| `Train Loss: 0.52 \| Val Loss: 0.61` | the same: "Train Loss" and "Val Loss" stay two curves             |
+| `loss: 1.23e-04`                     | the number 0.000123                                               |
+| `Accuracy: 92.5%`                    | 92.5, kept as a percentage: the axis and every label show the `%` |
+| `epoch 3/10`, `Epoch [1/10]`         | the epoch and how many there are                                  |
+| `Step [100/600]`, `step 100/600`     | the step, shown beside the epoch                                  |
+| a tqdm bar                           | progress, rate and time left                                      |
+
+A value is never rescaled: `acc: 0.925` stays 0.925 and `Accuracy: 92.5%`
+stays 92.5%. Ordinary sentences are left alone: "I did it 3 times" is not a
+step, the last line of a traceback is not a metric, and a bare `Error 404` is
+not charted unless the run has also printed an epoch or a step. When two
+different names on a line would end up as the same curve, SPAWN charts
+neither; the output still shows the line.
+
 - one chart per metric; `loss` and `val_loss` (or `train_*` / `val_*`) share a
   chart with the divergence gap shaded and the signed gap in the legend;
 - elapsed time, rate (it/s from tqdm, else epochs or lines per second),
@@ -457,22 +612,31 @@ turns that off.
   and 1; accuracy printed as a percentage (`acc: 87.5`) keeps its own axis;
 - values printed fewer than three times (`hidden=64`, `accuracy 0.923`) are
   listed above the charts, not charted;
-- the last five runs are kept (a setting, up to 20) and overlaid as dashed
-  lines you can toggle per run; the strip above the charts lists them.
+- the kept runs (five unless you change it, see Run history below) are
+  overlaid as dashed lines you can toggle per run; the strip above the
+  charts lists them.
 
 Add your own regexes under Settings › Run patterns (one capture group for the
 number).
 
-**Training problems, in plain words.** While the run streams, SPAWN reads the
-curves and, above the charts, says what it sees: validation loss climbing
-while training loss keeps falling ("The model started memorizing instead of
-learning. The best version was at epoch 13"), a loss that became NaN or
-infinite ("The learning rate is probably too high"), a loss sitting at ten
-times its lowest value (exploding), a loss that hasn't meaningfully improved
-over the second half of a long run, a loss that never moved at all (check the
-optimizer step and `requires_grad`), and training accuracy far above
-validation accuracy. Each line is marked `likely` or `possible` and worded to
-match: "may" means the curves suggest it, not prove it. Click a line to jump
+**Training notes.** While the run streams, SPAWN reads the curves and, above
+the charts, writes a note when it sees one of six things. Every note has two
+parts. The first sentence is what the printed numbers did, and where. The
+second is what that can mean, always worded as a possibility, because SPAWN
+sees numbers and not your model.
+
+| What the numbers did                                                                           | What the note says it can mean                                                                                                |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Validation loss was lowest at some epoch and has risen since, while training loss kept falling | "This can indicate overfitting": the model fits the training data more closely without getting better on data it has not seen |
+| A value became NaN (not a number) or infinite                                                  | for a loss: a learning rate that is too high, a division by zero, or the log of zero                                          |
+| A loss rose to many times its lowest value                                                     | "This can happen when the learning rate is too high."                                                                         |
+| A loss changed by less than a small percentage over many epochs                                | the model may have finished learning (converged), or the learning rate may be too small                                       |
+| A loss stayed at exactly the same value                                                        | the model's weights may not be updated: the optimizer step is not called, or the weights are frozen                           |
+| Training and validation accuracy are many percentage points apart                              | overfitting, or a validation set that differs from the training data                                                          |
+
+A lowest point on a curve is only that. No note says or implies that a model
+was saved there; whether one was saved depends on your code. Each note is
+marked `likely` or `possible` and worded to match. Click a note to jump
 to its chart, where a dashed marker shows the step it refers to; the ×
 dismisses it for this run. The checks are deliberately cautious, so nothing
 appears in the first few epochs, and a noisy but healthy run stays quiet.
@@ -480,14 +644,55 @@ Print `loss: nan` and the value is kept as an event rather than a point, so
 the chart stays readable. Turn it off under Settings › Run › "Point out
 training problems above the charts".
 
-**Compare two runs.** Every run remembers the code it ran, the interpreter,
-the working directory, the final value of each metric and the best validation
-value. The runs are saved with the project, so they are still there after a
-restart. Press **Compare** in the runs strip, tick two runs, and the Metrics
-tab explains the difference in plain sentences: "Learning rate went 0.01 →
-0.1. final val_acc dropped 8% (0.91 → 0.84). best val_loss improved: 0.42 at
-epoch 9 → 0.31 at epoch 6." Scores and losses are called better or worse;
-values that are neither, like the learning rate, just rose or fell. SPAWN finds the settings by looking for simple
+**Run history.** SPAWN keeps the last five finished runs of each project,
+whether or not they printed metrics. Settings › Run › "Runs to keep for
+comparison" changes the number, from 0 (keep none) to 20; a lower number
+takes effect at the next run. The runs are still there after a restart. They
+are not saved inside your project folder: they are in SPAWN's own `runs.json`
+(see [Where things live](#where-things-live)), and only the eight most
+recently used projects keep their history.
+
+Each kept run holds: a copy of the file as it was saved on disk when Python
+started, which is exactly what Python ran; the Python that ran it; the folder
+it ran in; its arguments; how it ended; the final value of each metric and
+the best validation value.
+
+A kept run does **not** hold the files your program imports, your data files,
+or the packages that were installed. So the same code can give a different
+result later, and the history cannot tell you that a helper file or a dataset
+changed. The code diff says this too.
+
+**Ran saved version.** If a file had unsaved changes when a run started and
+"Save all files before running" was off, Python ran the last saved version.
+The run is marked **Ran saved version** in the runs strip, and the kept code
+is the saved version, not what the editor showed.
+
+**Clear history** in the runs strip (or "Results: clear run history for this
+project" in Search all commands) forgets every kept run of the open project,
+after asking. Your files are not changed. It cannot be undone.
+
+**Compare two runs.** Press **Compare** in the runs strip, tick two runs, and
+the Metrics tab explains the difference in plain sentences: "Learning rate
+went 0.01 → 0.1. final val_acc dropped from 0.91 to 0.84 (7 percentage
+points). best val_loss improved: 0.42 at epoch 9 → 0.31 at epoch 6." Scores
+and losses are called better or worse; values that are neither, like the
+learning rate, just rose or fell.
+
+**Percent and percentage points.** Two sizes of change are easy to confuse,
+so Compare words them differently. A share such as accuracy, precision or
+recall moves in **percentage points**: from 0.50 to 0.75, or from 50% to
+75%, is "25 percentage points", not "50%". Any other metric gets a relative
+change: "final loss improved 26% (0.42 → 0.31)" means the loss is 26% lower
+than it was.
+
+**Python and folder notes.** A changed result is not always a changed file.
+If the two runs used different Pythons, Compare says so and names both, and
+reminds you that installed packages can differ between them. If they ran in
+different folders, it names both and reminds you that a file opened by name
+is looked for in that folder. If a run did not record these, Compare says it
+cannot tell.
+
+SPAWN finds the settings by looking for simple
 `name = value` lines and keyword arguments such as `lr=0.01` in the two
 versions of the file, and names the common ones in words (learning rate,
 batch size, epochs, dropout, hidden size, weight decay, seed…). Below the
@@ -496,18 +701,117 @@ diff of the code with unchanged lines folded (click "⋯ N unchanged lines" to
 unfold). "No code changed between these runs" and "Same result" say so when
 nothing moved. Runs from different files can be compared too; a note says
 which files. A small dot on a run in the strip means its code differs from
-the run before it. Press **Close** to get the charts back. Settings › Run ›
-kept runs sets how many runs each project keeps (5 by default, up to 20).
+the run before it. Press **Close** to get the charts back.
 
 ### 6. Read the handout
 
 Click a `.docx` in Files and it opens as a read-only tab in SPAWN's type
 and colours: headings, lists, tables, images, emphasis and code-styled
-paragraphs. Ctrl+F finds in the document. Text is selectable, so pseudocode
-copies straight into your file. Equations from Word's equation editor come
-through as plain text; anything the converter skipped is listed in a note at
-the top. Undo and Redo are switched off while a handout tab is showing, since
-there is nothing in it to undo. Links in a handout do not open.
+paragraphs. Text is selectable, so pseudocode copies straight into your
+file. Equations from Word's equation editor come through as plain text;
+anything the converter skipped is listed in a note at the top. Links in a
+handout do not open. SPAWN never changes the Word file.
+
+The bar at the top of a document has:
+
+- **Find in document.** Type at least two letters. Enter goes to the next
+  match and Shift+Enter to the previous one; Escape clears the search.
+- **Zoom**: `−`, the percentage, `+`. Each document has its own zoom, from
+  60% to 250% in steps of 10. Click the percentage to go back to 100%. It
+  does not change the size of your code or of the rest of SPAWN.
+- **⟳** reads the file again from disk, for when the handout was replaced.
+
+If a document cannot be opened (it was moved or deleted, it is open in Word,
+or it is not a Word document), a message says so in its place.
+
+**Pin Handout.** A handout in a tab disappears when you switch to your code.
+Pinning keeps it on the left of the code while you work.
+
+- **To pin:** press **Pin Handout** in the document's bar, or right-click
+  the document's tab and choose **Pin Handout**, or run "Pin Handout" from
+  Search all commands (Ctrl+Shift+P). The command works when a document is
+  showing, or when exactly one is open.
+- **What happens to the tabs.** The document leaves the tab strip and SPAWN
+  shows the code file you used last. With no code file open, the editor
+  offers **New file** and **Open a file**. One handout can be pinned at a
+  time; pinning another puts the first back in a tab.
+- **What happens to the results.** If the window is too narrow for the
+  handout, the code and the results side by side, the results move below
+  the code. Unpinning moves them back, unless you moved them yourself in
+  the meantime.
+- **It keeps its place.** Switching code tabs, running, checking and
+  showing or hiding the results leave the handout's scroll position, search
+  and zoom as they were.
+- **To resize:** drag the divider between the handout and the code. With the
+  keyboard, Tab to the divider and press ← or →; Enter or a double-click
+  resets the width. "Make the pinned handout wider" and "Make the pinned
+  handout narrower" in Search all commands do the same. The code always
+  keeps a usable width.
+- **To hide it for a while:** press **‹** in the handout's bar. The handout
+  folds to a thin strip labelled Handout; click the strip to bring it back.
+  "Show or hide the pinned handout" in Search all commands does the same.
+  In a window too narrow for both, the handout folds to the strip by itself.
+  Click the strip then and the document opens in a tab, so you can still
+  read it; widen the window to have it beside your code again.
+- **To unpin:** press **Unpin** in the handout's bar, or run "Unpin Handout".
+  The document goes back to a tab at the end of the tab strip. Your code
+  stays in view and keeps the keyboard.
+- **Find follows the keyboard.** Ctrl+F searches the handout when you last
+  clicked in the handout, and the code when you are in the code.
+- **Nothing in the handout changes your code.** While the keyboard is in the
+  handout, Undo, Redo, Select all, Select line and Select Python block do
+  nothing. Run and Check still act on the code file that is showing.
+- The pin is remembered with the session and comes back when you reopen
+  SPAWN. Closing the project, or opening another, clears it.
+
+None of the Pin Handout commands has a keyboard shortcut.
+
+### 6b. Line length, and selecting whole lines and blocks
+
+**How long is this line?** The status bar shows the length of the line the
+cursor is on, beside the line and column: `Ln 12, Col 5 · 83 chars`. It
+counts the whole line wherever the cursor is in it. Indentation and spaces
+at the end count; a tab counts as one character; the line ending does not
+count. A line that wraps on screen is still one line. The count is hidden
+when no code file is showing. Clicking it still opens Go to line.
+
+By default the count is only a number, whatever the length. Some courses
+ask for lines of at most 79 characters (the PEP 8 style guide). Settings ›
+Editor › **Line length reference** offers Off, 79, 89, 99 and Custom (a
+number from 1 to 9999). With a reference chosen, the count is tinted when
+the line is longer than the reference, and looks normal at or below it; its
+tooltip names the reference. That is all it does. Nothing is wrapped,
+changed, underlined or marked as a mistake, and Check ignores it.
+
+**Selecting from the line numbers.**
+
+| Do this on a line number   | Selects                                                           |
+| -------------------------- | ----------------------------------------------------------------- |
+| Click                      | the whole line, with its indentation and its line break           |
+| Drag up or down            | every line you drag across                                        |
+| Shift+click another number | every line from the selected one to that one, in either direction |
+| Double-click               | the whole Python block or statement around that line              |
+
+A block is the smallest piece of Python with more than one line that
+contains the line: on a `def` line, the whole function with its decorators;
+on a `for` or `while` line, that loop; on an `if`, the whole
+`if` / `elif` / `else`; inside a call spread over several lines, the whole
+statement. If the code does not parse there, or the file is not Python, a
+double-click selects the line.
+
+The selection is an ordinary one: copy, cut, Tab and Shift+Tab work on it.
+Selecting never runs anything. Hovering the line numbers shows a reminder
+of the gestures.
+
+From the keyboard, with the cursor in the code:
+
+| Key          | Does                                              |
+| ------------ | ------------------------------------------------- |
+| Ctrl+L       | Select line (the lines the selection touches)     |
+| Ctrl+Shift+B | Select Python block (the block around the cursor) |
+
+Both are in ☰ › Edit and in Search all commands, and both work when line
+numbers are hidden.
 
 ### 7. Code help
 
@@ -550,14 +854,15 @@ name, its live value beneath.
 
 Ctrl+, opens Settings: theme, the SPAWN character, the font and text size for
 menus and buttons and for code, line spacing, zoom, indent size, word wrap,
-highlighting the line the cursor is on, values beside the code, code help
+line numbers, highlighting the line the cursor is on, the line length
+reference, values beside the code, code help
 (on or off, which problems are shown, the parameter popup, downloading
 pyright through uv), autosave (off / after a delay / on focus change),
 removing spaces at the ends of lines and ending the file with an empty line
 when saving, save before run, clear the output on each run, switching to the
 Metrics tab, desktop notification when a run finishes while you are
 elsewhere, explaining errors in plain words, the folder the program runs in,
-run patterns, kept-run count, dataset checks, training-problem notes and the
+run patterns, runs to keep for comparison, dataset checks, training notes and the
 check-before-submitting time limit. Zoom with Ctrl+= and Ctrl+-.
 
 There are 22 themes: well-known palettes (Tokyo Night, Catppuccin, Dracula,
@@ -570,8 +875,9 @@ or a click on the theme name in the status bar) lists them with colour
 swatches: the arrow keys preview each one on the whole app, Enter keeps it,
 Escape goes back.
 
-Themes are JSON files. ☰ › View › Theme lists them all; "Where are my
-themes?" shows the folder where your own go
+Themes are JSON files. ☰ › View › Theme has three entries: "Choose theme…"
+opens the list described above, "Reload themes" reads the theme files again,
+and "Where are my themes?" shows the folder where your own go
 (`~/.config/dev.stonetoad.spawn/themes/` on Linux). See `docs/THEMES.md` for
 every token, including the CSS or SVG filter layer over the editor.
 
@@ -584,18 +890,18 @@ inside the app.
 
 ### Files and projects
 
-| Key          | Does                                                              |
-| ------------ | ----------------------------------------------------------------- |
-| Ctrl+N       | New file (named in Files when a project is open)                  |
-| Ctrl+O       | Open a file                                                       |
-| Ctrl+Shift+O | Open a project                                                    |
-| Ctrl+S       | Save                                                              |
-| Ctrl+Alt+S   | Save all                                                          |
-| Ctrl+W       | Close tab (asks if the file is unsaved)                           |
-| Ctrl+P       | Go to file (fuzzy, over the project)                              |
-| Ctrl+Shift+F | Find in files                                                     |
-| Ctrl+Q       | Quit (asks if anything is unsaved or a program is still running)  |
-| F2 / Delete  | In Files: rename / delete the selected entry (delete is for good) |
+| Key          | Does                                                             |
+| ------------ | ---------------------------------------------------------------- |
+| Ctrl+N       | New file (named in Files when a project is open)                 |
+| Ctrl+O       | Open a file                                                      |
+| Ctrl+Shift+O | Open a project                                                   |
+| Ctrl+S       | Save                                                             |
+| Ctrl+Alt+S   | Save all                                                         |
+| Ctrl+W       | Close tab (asks if the file is unsaved)                          |
+| Ctrl+P       | Go to file (fuzzy, over the project)                             |
+| Ctrl+Shift+F | Find in files                                                    |
+| Ctrl+Q       | Quit (asks if anything is unsaved or a program is still running) |
+| F2 / Delete  | In Files: rename / delete the selected entry (to the Trash)      |
 
 Print is in ☰ › File (no key). The Close and Quit prompts offer three choices: "Save", "Close without
 saving" or "Keep open", and "Save and quit", "Quit without saving" or "Go
@@ -631,7 +937,9 @@ Restart Interactive Console and Run All Cells Above are in ☰ › Console.
 | --------------------- | ----------------------------------------------------------------- |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo                                                       |
 | Ctrl+A                | Select all                                                        |
-| Ctrl+F                | Find (in the editor, or in an open handout)                       |
+| Ctrl+L                | Select line                                                       |
+| Ctrl+Shift+B          | Select Python block                                               |
+| Ctrl+F                | Find (in the code, or in the handout the keyboard is in)          |
 | Ctrl+H                | Find and replace                                                  |
 | Alt+G                 | Go to line                                                        |
 | Alt+Z                 | Toggle word wrap                                                  |
@@ -667,8 +975,9 @@ Saving does not move the cursor.
 | Ctrl+Alt+J / K            | Results bigger / smaller            |
 | Ctrl+Shift+J              | Results as big as possible, or back |
 
-Drag the divider between the code and the results, or beside Files, to resize;
-double-click it to reset. Files also has a collapse chevron in its header
+Drag the divider between the code and the results, beside Files, or beside a
+pinned handout, to resize; double-click it to reset. Every divider also works
+from the keyboard: Tab to it and press the arrow keys, and Enter resets it. Files also has a collapse chevron in its header
 and, when hidden, a thin rail you can click to bring it back; its width is
 remembered. Drag tabs to reorder; middle-click closes.
 
@@ -693,7 +1002,8 @@ undo history for code, and scroll position for a handout.
   results. Click the interpreter to select a Python interpreter; the torch
   item to check again; the console item to show variables (or restart after an
   error); **Code help** to restart it or set it up; the project name to open
-  another; Ln/Col to go to a line; the theme name to choose a theme. **Memory**
+  another; Ln/Col and the character count to go to a line; the theme name to
+  choose a theme. **Memory**
   shows how much of the machine's memory is in use.
 - **Results header:** the Output / Metrics / Check tabs; the face (or a dot)
   showing idle, running, finished or error; the file name, with the exact
@@ -703,10 +1013,15 @@ undo history for code, and scroll position for a handout.
   that hides them. Run / Stop and Check are in the top bar.
 - **Charts:** hover for a crosshair with every line's value at that step;
   auto / full / log per chart; checkboxes in the legend toggle previous runs.
+- **Line numbers:** click selects the line, drag or Shift+click selects more
+  lines, double-click selects the Python block (section 6b).
+- **Tables:** click a column heading to sort; the caption says whether every
+  row or only the loaded rows were sorted.
 - **Confusion matrix:** click a cell to list the sample indices in it, with
   "copy as list".
 - **Figures:** click to toggle natural size; right-click to copy or save.
-- **Menus:** File, Edit, Run, Console, View (themes live here) and Help are
+- **Menus:** File, Edit, Run, Console, View (the Theme entry opens the theme
+  list) and Help are
   all under the ☰ button at the top left. macOS also keeps a small system
   menu bar.
 
@@ -742,11 +1057,24 @@ will not have yet:
 | `error.py`, `syntax_error.py`, `flood.py` | tracebacks and a 20,000-line flood                                                      |
 
 The Word handout `assignment.docx` is in the repository's `examples/tour`
-folder but is not copied with the examples.
+folder. Try an example copies only the `.py` files and the tour's
+`README.md`, so the handout is not copied. It is a sample for trying the
+reader and Pin Handout, not a complete assignment: it has no starter code
+and no tests. To try it, open `examples/tour` from a copy of the repository
+as a project and click `assignment.docx` in Files.
 
 ## Not yet
 
-- Debugger with breakpoints and stepping (Phase 4).
+- A download. SPAWN is built from source for now.
+- Debugger with breakpoints and stepping. Proposed, not built; see
+  [ROADMAP.md](ROADMAP.md).
+- Delete to the Recycle Bin on Windows. There, SPAWN asks before deleting
+  for good.
+- Sorting a whole polars table. A polars table is sorted among the rows
+  loaded so far, and the caption says so.
+- Keeping one run as a baseline to compare every later run with. Proposed.
+- Keyboard shortcuts for Pin Handout.
+- Local highlights or checkboxes in a handout.
 - Rename symbol across files: it renames within the current file only.
 - PDF handouts, plotly figures, seaborn is fine but plotly needs its own
   renderer.

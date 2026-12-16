@@ -1,11 +1,107 @@
-# SPAWN roadmap and implementation plan
+# SPAWN roadmap
 
-_Written 2026-09-26 against the Phase 2 codebase. Sections A, B and G have
-landed; C to F have not. Direction: a small, fast,
-student-focused Python IDE. "Write normal Python. SPAWN makes what Python is
-doing visible." No AI features, ever, in this codebase._
+_Updated 2026-12-15 on branch `phase-1`. This page has two parts. The list
+below is the current plan. Everything under [History](#history) is the older
+implementation plan, kept as a record._
 
-## Principles that decide design questions
+Direction, unchanged: a small, fast, student-focused Python IDE. "Write Python
+and see what it does." No AI features in this codebase. See
+[PRODUCT_VISION.md](PRODUCT_VISION.md).
+
+## Now / Next / Later
+
+### Now: what ships on this branch
+
+This is current behaviour. [GUIDE.md](GUIDE.md) describes all of it.
+
+- Run a file in a fresh Python with output, `input()` and `plt.show()` charts
+  in the results. Stop, clickable tracebacks, error cards.
+- The Interactive Console: `# %%` cells, selections, tables, array cards,
+  figures, Variables, values beside the code, dataset checks.
+- The Metrics tab: live curves, training notes, kept runs, Compare.
+- Check Before Submitting (F6).
+- Code help through pyright (optional).
+- Python interpreter discovery, per-project selection, one-click `.venv`.
+- Word handouts as read-only tabs, and **Pin Handout** (new in Phase 1).
+- Line length in the status bar and selecting lines and blocks from the line
+  numbers (new in Phase 1).
+- 22 themes plus Omarchy, Save as, the start page and the nine beginner
+  examples.
+
+There is no published download. A draft v0.1.0 release exists on GitHub and is
+not published. SPAWN is built from source.
+
+### Now: Phase 1 commitments and their status
+
+Phase 1 is the owner's development brief of 2026-12-15. The code is on branch
+`phase-1`. "Done" below means implemented and covered by automated tests.
+**Nothing in this table has yet been seen working in the running app.** The
+hands-on pass is pending, and [PHASE1_CHECKLIST.md](PHASE1_CHECKLIST.md) lists
+the exact steps and the evidence for every line.
+
+| Commitment                                                    | Status | What is missing                                                                                                                               |
+| ------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pin Handout                                                   | Done   | Hands-on verification. No keyboard shortcut is assigned.                                                                                      |
+| Line length in the status bar, optional line length reference | Done   | Hands-on verification.                                                                                                                        |
+| Select lines and Python blocks from the line numbers          | Done   | Hands-on verification.                                                                                                                        |
+| 1. Check Before Submitting reports tests accurately           | Done   | Hands-on verification.                                                                                                                        |
+| 2. Run history matches what Python ran                        | Done   | Hands-on verification. Pinning a baseline run is a Phase 2 proposal.                                                                          |
+| 3. Inline values                                              | Done   | Hands-on verification. Per-line values need execution tracing, which is Phase 2.                                                              |
+| 4. Training metrics                                           | Done   | Hands-on verification. Known limit: a step counter printed without a total restarts each epoch, so that curve zigzags.                        |
+| 5. Data inspection                                            | Partly | Whole-table sorting for polars. A confusion matrix from a scikit-learn call that leaves no evidence stays a plain array until you ask.        |
+| 6. Environments                                               | Partly | Only the notice for a file outside the project was built. Missing-Python setup and environment creation with and without uv were not checked. |
+| 7. Performance and recovery                                   | Partly | Trash on Windows. The output flood, Stop, console interrupt and restart, and dialog focus were not measured or reviewed again.                |
+| 8. Handout quality                                            | Partly | Pin Handout is built. The audit of mixed Word content across themes needs the running app and has not been done.                              |
+| Documentation: vision, roadmap, checklist, guide              | Done   |                                                                                                                                               |
+| Phase 2 proposal                                              | Done   | Awaiting the owner's review.                                                                                                                  |
+
+### Next: proposed, not built
+
+[PHASE2_PROPOSAL.md](PHASE2_PROPOSAL.md) is a proposal. None of it is built,
+and none of it will be built before the owner has reviewed it. In short:
+
+- **A visual debugger**: the executing line, local variables and what changed,
+  breakpoints, step into / over / out, pause and stop, inside the window. The
+  proposal recommends building it on the standard library's `bdb`, not on
+  debugpy and DAP as [ARCHITECTURE.md](ARCHITECTURE.md) and
+  [RESEARCH.md](RESEARCH.md) once planned. The owner has not decided.
+- **Execution state**: making the difference between a fresh Run and the
+  Interactive Console explicit, with restart-and-run commands.
+- **Examples**: a "Train your first model" path beside the beginner examples.
+- **A data explorer**, **experiment comparison** (including a pinned baseline
+  run) and, later, **model visualization**.
+
+Also next, from the Phase 1 checklist: the hands-on pass on macOS, Linux
+(Omarchy) and Windows, and the items marked "Partly" above.
+
+### Later: deferred on purpose
+
+These are not planned. The reasons are in
+[PRODUCT_VISION.md](PRODUCT_VISION.md).
+
+- Git integration
+- A separate Tests panel (tests are reported inside Check)
+- A full package manager
+- More built-in themes
+- Extension marketplaces
+- Remote execution and SSH
+- Proprietary notebook formats
+- Cloud sync
+- Major rewrites
+
+Smaller things that are known and not scheduled: Rename symbol across files,
+PDF handouts, a plotly renderer, automatic discovery of conda environments,
+scratch files.
+
+## History
+
+_The plan below was written 2026-09-26 against the Phase 2 codebase and is
+kept as a record. "Phase" numbers in it belong to that older plan, not to the
+Phase 1 and Phase 2 of the December 2026 brief above. Sections A, B and G
+landed. C (Tests panel), D (Environment and packages panel) and F (Git) are
+now deferred, see "Later" above. E (Scratch files) is not scheduled._
+
+### Principles that decide design questions
 
 1. Reveal, don't automate. Show the shape; never rewrite the model.
 2. Real terminology everywhere a student can see it.
@@ -13,7 +109,7 @@ doing visible." No AI features, ever, in this codebase._
 4. Reduce tool friction, not intellectual friction.
 5. Stay small and fast: justify every dependency by size, startup and memory.
 
-## Architecture as it stands (what the plan builds on)
+### Architecture as it stands (what the plan builds on)
 
 - **Rust host** (`src-tauri/src`): `proc/` spawns children and streams UTF-8
   chunks over a Tauri `Channel`; `pool/` adds an authenticated loopback socket
@@ -31,7 +127,7 @@ doing visible." No AI features, ever, in this codebase._
   ML probe, memory.
 - **Docs viewer** (`src/viewer`): `.docx` → sanitized HTML.
 
-### Architectural issues for language intelligence
+#### Architectural issues for language intelligence
 
 _Landed. Kept as the record of why it is built this way. Item 2 is still the
 real limit: only the visible file is open on the server, which is why Rename
@@ -68,7 +164,7 @@ another file._
 No rewrite is needed. Nothing above requires touching `proc/`, `pool/`, the
 output model or the renderers.
 
-## A. Terminology standardization (Phase 3, first)
+### A. Terminology standardization (Phase 3, first)
 
 _Landed._
 
@@ -97,7 +193,7 @@ files keep working), the example folder name.
 Tests: string assertions in `output.test.ts`, `metrics.test.ts` and friends
 updated; a lint-style test that scans UI string literals for the old words.
 
-## B. Pyright / LSP (Phase 3)
+### B. Pyright / LSP (Phase 3)
 
 _Landed, with three differences from the plan below. There is no Problems
 list in the output area; problems are underlines in the editor. There is no
@@ -152,7 +248,9 @@ diagnostics filter per level; URI building on both path styles; transport
 request/response matching; an integration test that starts pyright on the
 example project when `pyright-langserver` is available, skipped otherwise.
 
-## C. Tests panel (Phase 3.5)
+### C. Tests panel (Phase 3.5)
+
+_Not built and now deferred. Test results are reported inside Check._
 
 - Detection: `pytest` config or `tests/`/`test_*.py` → pytest; `unittest`
   imports → `python -m unittest`; otherwise, or when the project sets one, a
@@ -168,7 +266,11 @@ example project when `pyright-langserver` is available, skipped otherwise.
 - Commands: Run Tests (Ctrl+Shift+T), Stop Tests, Rerun Failed, Jump to
   Failure. Reuses `proc` and the output model unchanged.
 
-## D. Environment and packages panel (Phase 3.5)
+### D. Environment and packages panel (Phase 3.5)
+
+_Not built and now deferred, as a full package manager. One part exists in
+another form: the error card for a missing module installs the package into
+the project's own environment._
 
 - A sidebar tab "Environment" fed by the existing `env/store.ts` plus a new
   Rust `env_packages(python)` (runs `<python> -m pip list --format json`, or
@@ -180,7 +282,9 @@ example project when `pyright-langserver` is available, skipped otherwise.
   Later: a `ModuleNotFoundError` in a traceback offers the same button.
 - Tests: manager detection from fixture trees; package list parsing.
 
-## E. Scratch files (Phase 3.5)
+### E. Scratch files (Phase 3.5)
+
+_Not built and not scheduled. "Save as…" exists on its own (Ctrl+Shift+S)._
 
 - "Send to Scratch" on the editor context menu and Edit menu: creates
   `~/.local/share/dev.stonetoad.spawn/scratch/scratch-<n>.py` (app data dir),
@@ -189,7 +293,9 @@ example project when `pyright-langserver` is available, skipped otherwise.
 - "Save as…" turns it into a normal file; "Discard" deletes it. Scratch
   files are excluded from recents unless saved.
 
-## F. Minimal Git (Phase 3.5)
+### F. Minimal Git (Phase 3.5)
+
+_Not built and now deferred._
 
 - Rust: `git_status(root)`, `git_branch`, `git_diff(path)`, `git_stage`,
   `git_unstage`, `git_commit(message)`, `git_push`, `git_pull`, all by
@@ -202,7 +308,7 @@ example project when `pyright-langserver` is available, skipped otherwise.
 - Not doing: rebase, cherry-pick, merge tooling, history graphs, hosting
   integrations.
 
-## G. Notices (landed 2026-09-28)
+### G. Notices (landed 2026-09-28)
 
 All rule-based, no model: Check Before Submitting (F6, `src/check/`), error
 cards with fix buttons (`src/errors/`), training problems above the charts
@@ -212,20 +318,26 @@ cards with fix buttons (`src/errors/`), training problems above the charts
 (`src/spawn/runStore.ts`, `compare.ts`), hardware nudges (`src/nudges/`).
 Left for later: a settrace / `sys.monitoring` "trace this run" mode for
 per-line values inside functions (the current inline values are a snapshot
-of module globals after a console run).
+of module globals after a console run). That is now part of the Phase 2
+proposal.
 
-## Order of work
+### Order of work
+
+_Steps 3 and 4 are superseded by the Now / Next / Later list at the top of
+this page._
 
 1. Done: terminology (A), one sweep, then build, tests, GUIDE.
 2. Done: LSP transport + pyright acquisition + diagnostics (B), then
    completion, hover, signatures, definition, references.
-3. Tests panel (C), Environment panel (D), Scratch (E), Git (F).
-4. Debugger (Phase 4), Data Explorer and PDF (Phase 5), shape tracing and
-   model visualization (Phase 6).
+3. Superseded: Tests panel (C), Environment panel (D), Scratch (E), Git (F).
+   None was built. C, D and F are deferred.
+4. Superseded: Debugger (Phase 4), Data Explorer and PDF (Phase 5), shape
+   tracing and model visualization (Phase 6). The debugger, the data explorer
+   and model visualization are now in the Phase 2 proposal.
 
 Each step ends with `npm run check`, a release build, and a hands-on run.
 
-## Landed since this plan was written
+### Landed since this plan was written
 
 - A layout built around write, run, see: one top bar (☰ menu, Files, tabs,
   Run/Stop, Check), and results that sit beside or below the code and can be
@@ -241,6 +353,7 @@ Each step ends with `npm run check`, a release build, and a hands-on run.
 - A setting to turn off the parameter popup, and Escape to hide it.
 - Close project, back to the start page.
 
-Still open from the audit of that work: Save as, Rename symbol across files,
-inline charts for `plt.show()` under Run, a run button for the lines above
-the first `# %%`.
+The audit of that work left four things open. Three have since been built:
+Save as (Ctrl+Shift+S), inline charts for `plt.show()` under Run, and a run
+button for the lines above the first `# %%`. Rename symbol across files is
+still open.
