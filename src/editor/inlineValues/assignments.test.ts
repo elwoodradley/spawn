@@ -41,9 +41,39 @@ describe("findAssignments", () => {
   it("reports the line index and text of each assignment", () => {
     const code = "import numpy as np\nx = np.arange(4)\ny = x * 2";
     expect(findAssignments(code)).toEqual([
-      { index: 1, names: ["x"], text: "x = np.arange(4)" },
-      { index: 2, names: ["y"], text: "y = x * 2" },
+      { index: 1, names: ["x"], text: "x = np.arange(4)", scope: "top" },
+      { index: 2, names: ["y"], text: "y = x * 2", scope: "top" },
     ]);
+  });
+
+  it("says whether an assignment is a plain statement, in a block or a loop target", () => {
+    const code = [
+      "total = 0",
+      "for i in range(10):",
+      "    total += i",
+      "if total > 3:",
+      "    big = True",
+      "    for j in range(2):",
+      "        inner = j",
+      "while total:",
+      "    total -= 1",
+      "done = total",
+    ].join("\n");
+    expect(findAssignments(code).map((a) => [a.names.join(","), a.scope])).toEqual([
+      ["total", "top"],
+      ["i", "loop"],
+      ["total", "body"],
+      ["big", "body"],
+      ["j", "loop"],
+      ["inner", "body"],
+      ["total", "body"],
+      ["done", "top"],
+    ]);
+  });
+
+  it("measures indentation from the code's own margin (an indented selection)", () => {
+    const code = "    a = 1\n    if a:\n        b = 2";
+    expect(findAssignments(code).map((a) => a.scope)).toEqual(["top", "body"]);
   });
 
   it("skips def and class bodies but keeps globals inside if/for/with", () => {

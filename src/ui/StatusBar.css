@@ -81,6 +81,13 @@
   color: var(--sp-color-warning);
 }
 
+/* The line is longer than the line length reference chosen in Settings: a
+   tint only, mixed with the text colour so it stays readable. No extra
+   characters, so nothing in the bar moves. */
+.sp-statusbar__chars.is-over {
+  color: color-mix(in srgb, var(--sp-color-warning) 75%, var(--sp-color-fg));
+}
+
 .sp-statusbar__probing {
   display: inline-flex;
   align-items: center;

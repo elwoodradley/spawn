@@ -1,11 +1,21 @@
 /**
  * Which lines of a piece of Python assign module-level names. Pure text
- * rules, no Python parser: enough to put a value beside `x = ...`,
- * `a, b = ...`, `name: int = ...`, `total += ...` and `for name in ...`, and
- * to leave alone what is not a global (bodies of `def` and `class`, keyword
- * arguments on continuation lines, anything inside a string).
+ * rules, no Python parser: enough to find `x = ...`, `a, b = ...`,
+ * `name: int = ...`, `total += ...` and `for name in ...`, to say whether
+ * each is a plain statement, inside a block or a loop target, and to leave
+ * alone what is not a global (bodies of `def` and `class`, keyword arguments
+ * on continuation lines, anything inside a string).
  */
 import { isCellMarker } from "../cells";
+
+/**
+ * Where an assignment sits, which decides how much its line can claim:
+ * - `top`: a statement of its own at the left margin; it ran if the code ran.
+ * - `body`: indented under `if`, `for`, `while`, `with`, `try`...; it may
+ *   have run many times or not at all.
+ * - `loop`: the target of a `for`; it is assigned once per pass.
+ */
+export type AssignmentScope = "top" | "body" | "loop";
 
 export interface AssignmentLine {
   /** 0-based index into the code's lines. */
@@ -14,6 +24,7 @@ export interface AssignmentLine {
   names: string[];
   /** The line as it was, for the "unchanged since it ran" check. */
   text: string;
+  scope: AssignmentScope;
 }
 
 interface ScanState {
@@ -110,6 +121,8 @@ export function findAssignments(code: string): AssignmentLine[] {
   const lines = code.split("\n");
   const st: ScanState = { triple: null, depth: 0 };
   let blockIndent: number | null = null;
+  // The margin of the code as it was run: a selection may be indented.
+  let margin: number | null = null;
   const out: AssignmentLine[] = [];
   lines.forEach((raw, index) => {
     const { code: stripped, startDepth, startInside } = stripLine(raw, st);
@@ -117,6 +130,7 @@ export function findAssignments(code: string): AssignmentLine[] {
     const statement = stripped.trim();
     if (statement.length === 0) return;
     const indent = raw.length - raw.trimStart().length;
+    margin ??= indent;
     if (blockIndent !== null) {
       if (indent > blockIndent) return; // inside a def or class body
       blockIndent = null;
@@ -126,7 +140,9 @@ export function findAssignments(code: string): AssignmentLine[] {
       return;
     }
     const names = assignedNames(statement);
-    if (names.length > 0) out.push({ index, names, text: raw });
+    if (names.length === 0) return;
+    const scope = FOR.test(statement) ? "loop" : indent > margin ? "body" : "top";
+    out.push({ index, names, text: raw, scope });
   });
   return out;
 }

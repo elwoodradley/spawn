@@ -6,6 +6,7 @@ import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEffect, on, onCleanup, onMount, Show } from "solid-js";
 
+import { runCommand } from "../app/commands";
 import { chordLabel } from "../app/keybindings";
 import { settings } from "../app/settings";
 import { activeFilePath } from "../app/state";
@@ -13,7 +14,14 @@ import { currentTheme } from "../theme/store";
 import { clientGeneration } from "../lsp/server";
 import { NO_SIGNATURES_CLASS } from "../lsp/signatureDismiss";
 import { applyEditorTheme, applyLsp, createView } from "./createEditor";
-import { getDocument, isDirty, revealRequest, saveQuietly, setCursorPosition } from "./documents";
+import {
+  cursorPositionOf,
+  getDocument,
+  isDirty,
+  revealRequest,
+  saveQuietly,
+  setCursorPosition,
+} from "./documents";
 import { applyEditorPrefs } from "./prefs";
 import { setActiveView } from "./view";
 import "./Editor.css";
@@ -58,9 +66,7 @@ export default function Editor() {
       applyEditorPrefs(view, settings().editor);
       applyLsp(view, path);
       if (entry.scroll) view.dispatch({ effects: entry.scroll });
-      const head = entry.state.selection.main.head;
-      const line = entry.state.doc.lineAt(head);
-      setCursorPosition({ line: line.number, col: head - line.from + 1 });
+      setCursorPosition(cursorPositionOf(entry.state));
       view.focus();
     }),
   );
@@ -116,9 +122,22 @@ export default function Editor() {
       <Show when={!activeFilePath()}>
         <div class="sp-editor-empty sp-chrome">
           <p>No file open.</p>
-          <p class="sp-editor-empty-hint">
-            Choose one from Files at the top left, or press {chordLabel("Mod-N")} to start a new
-            one.
+          <p class="sp-editor-empty-hint">Choose one from Files at the top left, or start here:</p>
+          <p class="sp-editor-empty-actions">
+            <button
+              class="sp-editor-empty-button"
+              title={`New file (${chordLabel("Mod-N")})`}
+              onClick={() => void runCommand("file.new")}
+            >
+              New file
+            </button>
+            <button
+              class="sp-editor-empty-button"
+              title={`Open a file (${chordLabel("Mod-O")})`}
+              onClick={() => void runCommand("file.open")}
+            >
+              Open a file
+            </button>
           </p>
         </div>
       </Show>

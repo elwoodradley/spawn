@@ -1,15 +1,41 @@
 /** Editor behaviour: indentation, wrapping, gutters, autosave, save clean-ups. */
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { chordLabel } from "../../app/keybindings";
 import { settings, updateSettings } from "../../app/settings";
+import {
+  lineLengthChoice,
+  MAX_LINE_LENGTH_REFERENCE,
+  parseLineLengthReference,
+  type LineLengthChoice,
+} from "../../editor/lineLength";
 import { DIAGNOSTIC_LEVELS, LEVEL_LABELS } from "../../lsp/diagnostics";
 import { lspDetail, lspStatus } from "../../lsp/server";
 import { Field, NumberInput, Select, TextInput, Toggle } from "./Field";
 
+/** What Custom starts at when no reference was set before. */
+const DEFAULT_CUSTOM_REFERENCE = 100;
+
 export default function EditorPane() {
   const editor = () => settings().editor;
   const set = (patch: Partial<ReturnType<typeof editor>>) => void updateSettings({ editor: patch });
+
+  // "Custom" stays chosen while its number is typed, even when the number
+  // passes through one of the named lengths (7, 79, 790).
+  const [customReference, setCustomReference] = createSignal(
+    lineLengthChoice(editor().lineLengthReference) === "custom",
+  );
+  const referenceChoice = (): LineLengthChoice =>
+    customReference() && editor().lineLengthReference !== null
+      ? "custom"
+      : lineLengthChoice(editor().lineLengthReference);
+  const chooseReference = (choice: LineLengthChoice) => {
+    setCustomReference(choice === "custom");
+    if (choice === "off") set({ lineLengthReference: null });
+    else if (choice === "custom") {
+      set({ lineLengthReference: editor().lineLengthReference ?? DEFAULT_CUSTOM_REFERENCE });
+    } else set({ lineLengthReference: Number(choice) });
+  };
 
   return (
     <div class="sp-settings-pane">
@@ -45,9 +71,39 @@ export default function EditorPane() {
         checked={editor().highlightActiveLine}
         onChange={(v) => set({ highlightActiveLine: v })}
       />
+      <Field
+        label="Line length reference"
+        hint="The status bar always shows how many characters the current line has. Choose a length here and the count is tinted when the line is longer. Nothing is wrapped, changed or marked as a mistake."
+      >
+        <Select
+          value={referenceChoice()}
+          options={[
+            { value: "off", label: "Off" },
+            { value: "79", label: "79" },
+            { value: "89", label: "89" },
+            { value: "99", label: "99" },
+            { value: "custom", label: "Custom" },
+          ]}
+          onChange={chooseReference}
+        />
+      </Field>
+      <Show when={referenceChoice() === "custom"}>
+        <Field label="Custom line length (characters)">
+          <NumberInput
+            value={editor().lineLengthReference}
+            min={1}
+            max={MAX_LINE_LENGTH_REFERENCE}
+            onInput={(v) => {
+              // Empty or out of range while typing: wait for a usable number.
+              const n = parseLineLengthReference(v);
+              if (n !== null) set({ lineLengthReference: n });
+            }}
+          />
+        </Field>
+      </Show>
       <Toggle
         label="Show values beside the code"
-        hint="After a run in the Interactive Console, show each assigned variable's shape or value at the end of its line."
+        hint="After a run in the Interactive Console, show what each assigned variable holds now, at the end of the line that last assigned it."
         checked={editor().inlineValues}
         onChange={(v) => set({ inlineValues: v })}
       />

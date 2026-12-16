@@ -48,6 +48,12 @@ export const SettingsSchema = z.object({
       insertFinalNewline: z.boolean().default(true),
       /** Faint values at the end of assignment lines after an Interactive Console run. */
       inlineValues: z.boolean().default(true),
+      /**
+       * A line length to compare the current line with in the status bar
+       * (79, 89, 99 or any positive integer); null is off. Information only:
+       * it never wraps, edits or flags anything.
+       */
+      lineLengthReference: z.number().int().min(1).max(9999).nullable().default(null),
     })
     .prefault({}),
   nudges: z

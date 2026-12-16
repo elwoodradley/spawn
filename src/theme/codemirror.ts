@@ -97,7 +97,11 @@ const chrome = {
     color: v("color-gutter-fg"),
     borderRight: `1px solid ${v("color-border")}`,
   },
-  ".cm-lineNumbers .cm-gutterElement": { padding: `0 ${v("space-md")} 0 ${v("space-lg")}` },
+  // Line numbers are something to click (they select lines), not text.
+  ".cm-lineNumbers .cm-gutterElement": {
+    padding: `0 ${v("space-md")} 0 ${v("space-lg")}`,
+    cursor: "default",
+  },
   ".cm-foldPlaceholder": {
     backgroundColor: v("color-bg-elevated"),
     color: v("color-fg-muted"),

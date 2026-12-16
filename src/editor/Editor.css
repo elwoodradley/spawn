@@ -35,7 +35,21 @@
 }
 
 .sp-editor-empty-hint {
-  color: var(--sp-color-fg-faint);
+  color: var(--sp-color-fg-muted);
+}
+.sp-editor-empty-actions {
+  display: flex;
+  gap: var(--sp-space-md);
+  margin-top: var(--sp-space-sm);
+}
+.sp-editor-empty-button {
+  padding: var(--sp-space-xs) var(--sp-space-lg);
+  border: 1px solid var(--sp-color-border);
+  border-radius: var(--sp-radius-sm);
+  color: var(--sp-color-fg);
+}
+.sp-editor-empty-button:hover {
+  background: var(--sp-color-bg-hover);
 }
 
 /* Cells: `# %%` marker lines and the cell the cursor is in. */

@@ -69,3 +69,15 @@ export function lineTitle(
     .map((v) => `${v.name}: ${v.type} ${v.summary}${v.device ? ` on ${v.device}` : ""}`)
     .join("\n");
 }
+
+/**
+ * What a label is, said first in its tooltip: the console's current value of
+ * the name, which is not necessarily what this line gave it.
+ */
+export function holdsNowNote(names: readonly string[]): string {
+  const quoted = names.map((n) => `\`${n}\``);
+  const last = quoted.pop() ?? "";
+  const list = quoted.length > 0 ? `${quoted.join(", ")} and ${last}` : last;
+  const verb = names.length === 1 ? "holds" : "hold";
+  return `What ${list} ${verb} in the Interactive Console now (after the last run), not a record of this line.`;
+}

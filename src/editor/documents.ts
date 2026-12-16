@@ -5,7 +5,8 @@
  * - `saveAllDirty()` writes every dirty document; the spawn controller calls
  *   it before running so the file on disk is what the user sees.
  * - `isDirty(path)` for tab decorations.
- * - `cursorPosition()` for the status bar, 1-based line and column.
+ * - `cursorPosition()` for the status bar: 1-based line and column, and the
+ *   length of that line.
  */
 import type { EditorState, StateEffect, Text, TransactionSpec } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
@@ -17,12 +18,22 @@ import { baseName, fileInfo, readBytes, writeText } from "../ipc";
 import { currentTheme } from "../theme/store";
 import { AutosaveTimers } from "./autosave";
 import { createDocumentState } from "./createEditor";
+import { lineCharCount } from "./lineLength";
 import { decodeText, encodeText, MAX_EDITABLE_BYTES, type TextFormat } from "./textFormat";
 import { activeView } from "./view";
 
 export interface CursorPosition {
   line: number;
   col: number;
+  /** Characters on the cursor's line: code points, without the line ending. */
+  lineLength: number;
+}
+
+/** Where the primary cursor is; reads only the line it is on. */
+export function cursorPositionOf(state: EditorState): CursorPosition {
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  return { line: line.number, col: head - line.from + 1, lineLength: lineCharCount(line.text) };
 }
 
 export interface DocEntry {
@@ -58,7 +69,15 @@ const listenerPaths = new Map<string, { path: string }>();
 /** Paths being written now; the watcher's echo of our own save is not news. */
 const saving = new Set<string>();
 
-const [cursorPosition, setCursorPosition] = createSignal<CursorPosition | null>(null);
+const [cursorPosition, setCursorPosition] = createSignal<CursorPosition | null>(null, {
+  equals: (a, b) =>
+    a === b ||
+    (a !== null &&
+      b !== null &&
+      a.line === b.line &&
+      a.col === b.col &&
+      a.lineLength === b.lineLength),
+});
 const [dirtyPaths, setDirtyPaths] = createSignal<ReadonlySet<string>>(new Set());
 const [revealRequest, setRevealRequest] = createSignal<RevealRequest | null>(null);
 export { cursorPosition, setCursorPosition, dirtyPaths, revealRequest };
@@ -105,9 +124,7 @@ function listenerFor(ref: { path: string }): (update: ViewUpdate) => void {
       if (dirty && prefs.autosave === "afterDelay") autosave.schedule(path, prefs.autosaveDelayMs);
     }
     if (update.selectionSet || update.docChanged || update.focusChanged) {
-      const head = update.state.selection.main.head;
-      const line = update.state.doc.lineAt(head);
-      setCursorPosition({ line: line.number, col: head - line.from + 1 });
+      setCursorPosition(cursorPositionOf(update.state));
     }
   };
 }

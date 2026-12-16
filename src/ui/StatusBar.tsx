@@ -6,8 +6,10 @@
 import { Show } from "solid-js";
 
 import { runCommand } from "../app/commands";
-import { brood } from "../app/state";
+import { settings } from "../app/settings";
+import { activeFilePath, brood } from "../app/state";
 import { cursorPosition } from "../editor/documents";
+import { isOverLineLength, lineLengthLabel, lineLengthSummary } from "../editor/lineLength";
 import Metamorphosis from "../env/Metamorphosis";
 import {
   interpreterInfo,
@@ -25,6 +27,7 @@ import {
 } from "../env/store";
 import { baseName, type MlInfo } from "../ipc";
 import { formatBytes } from "../output/chart";
+import { isViewerPath } from "../viewer/docx";
 import { poolStatus } from "../pool/client";
 import { lspDetail, lspStatus } from "../lsp/server";
 import { poolClickCommand, poolLabel, poolTitle } from "../pool/status";
@@ -119,6 +122,14 @@ export default function StatusBar() {
     return source ? `${version} · ${SOURCE_LABELS[source]}` : version;
   };
 
+  // The editor keeps its last code file underneath a document tab, so the
+  // cursor it reports is only shown while a text editor is what is showing.
+  const editorCursor = () => {
+    const path = activeFilePath();
+    return path !== null && !isViewerPath(path) ? cursorPosition() : null;
+  };
+  const lineReference = () => settings().editor.lineLengthReference;
+
   return (
     <footer class="sp-statusbar sp-no-print" classList={{ [`is-${outcome()}`]: true }}>
       <div class="sp-statusbar__group">
@@ -159,14 +170,23 @@ export default function StatusBar() {
         </button>
       </div>
       <div class="sp-statusbar__group">
-        <Show when={cursorPosition()}>
+        <Show when={editorCursor()}>
           {(pos) => (
             <button
               class="sp-statusbar__item sp-statusbar__button"
-              title="Go to line"
+              title={`${lineLengthSummary(pos().lineLength, lineReference())}\nClick to go to a line`}
+              aria-label={`Line ${pos().line}, column ${pos().col}. ${lineLengthSummary(pos().lineLength, lineReference())} Go to line`}
               onClick={() => void runCommand("edit.gotoLine")}
             >
-              Ln {pos().line}, Col {pos().col}
+              Ln {pos().line}, Col {pos().col} ·{" "}
+              <span
+                class="sp-statusbar__chars"
+                classList={{
+                  "is-over": isOverLineLength(pos().lineLength, lineReference()),
+                }}
+              >
+                {lineLengthLabel(pos().lineLength)}
+              </span>
             </button>
           )}
         </Show>

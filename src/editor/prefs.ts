@@ -5,14 +5,10 @@
  */
 import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import {
-  EditorView,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-  lineNumbers,
-} from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter } from "@codemirror/view";
 
 import type { Settings } from "../app/settings";
+import { selectableLineNumbers } from "./lineNumbers";
 
 export type EditorPrefs = Settings["editor"];
 
@@ -30,7 +26,7 @@ function wrapExtension(prefs: EditorPrefs): Extension {
 }
 
 function lineNumbersExtension(prefs: EditorPrefs): Extension {
-  return prefs.lineNumbers ? lineNumbers() : [];
+  return prefs.lineNumbers ? selectableLineNumbers() : [];
 }
 
 function activeLineExtension(prefs: EditorPrefs): Extension {
