@@ -60,6 +60,30 @@ or from a line you have since deleted. Run does not have it. Run, and Check
 (F6), show what your teacher will see: the file as it is, in a Python that
 remembers nothing.
 
+**Every result says which of the two it came from.** In the Output tab, each
+block of results starts with one line:
+
+| You did this                           | The first line of the results reads                                |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| Run (F5)                               | `Run · fresh Python · train.py`                                    |
+| Ran a cell (Shift+Enter)               | `Cell · lines 12 to 20 · the console remembers variables`          |
+| Ran a selection or one line            | `Selection · line 14 · the console remembers variables`            |
+| Ran the whole file in the console      | `File in the console · train.py · the console remembers variables` |
+| The first thing after a console starts | the line above, then `Console started. It has no variables yet.`   |
+
+The line has three parts: what ran, where, and what that means for your
+variables.
+
+- **fresh Python** means a new Python process. Nothing from earlier runs or
+  from the console exists in it.
+- **the console remembers variables** means variables from every cell you
+  have run since the console started are still there, including ones whose
+  code you have since changed or deleted.
+
+Hover the line to read the same explanation in the app. Section 4 describes
+what SPAWN shows when the code behind a console result has changed, and the
+commands that empty the console.
+
 ## Who it is for
 
 - **Students in ML and AI courses.** Assignments arrive as a `.docx` and a
@@ -133,20 +157,31 @@ Other Linux systems and Windows are covered in the
 
 ### The start page
 
-The start page has three choices:
+The start page has two buttons at the top:
 
 - **New file** asks where to save the file and what to call it, then opens it
   empty. The folder you save it in becomes the project, unless that folder is
   your home folder, Documents, Desktop or Downloads: make a folder for your
   code if you want Files to show its neighbours. Opening a different project
   closes the saved tabs of the one before.
-- **Try an example** copies nine short programs (`01_hello.py` to
-  `09_fix_the_mistake.py`) to `Documents/SPAWN Examples` and opens the first.
-  They are your copies: change them, break them, run them. Choosing Try an
-  example again never overwrites a file you changed.
 - **Open a project** opens a folder of your own code.
 
-Under them, **Continue** lists the files and projects you had open recently.
+Under them, the heading **Try an example** has two more:
+
+- **Python basics** ("Nine short programs, from Hello onwards") opens
+  `01_hello.py`.
+- **My first model** ("Five exercises: look at a small table, fix it, train a
+  model on it") opens `1_count_empty_cells.py`.
+
+Whichever you choose, SPAWN copies all of its examples to
+`Documents/SPAWN Examples`, opens that folder as the project and shows the
+first file of the set you chose. They are your copies: change them, break
+them, run them. Choosing an example again brings back a file you deleted and
+never overwrites a file that is still there. [Try it](#try-it) lists every
+file.
+
+Under the examples, **Continue** lists the files and projects you had open
+recently.
 You can also drop a file or a folder onto the window. Everything you had open
 comes back next time.
 
@@ -272,7 +307,8 @@ lines that point into your own files are links that jump to the line; lines
 inside libraries are not links. Carriage-return progress bars redraw in place.
 Shift+F5 or the Stop button stops the program.
 
-The first line of a run reads "Running" and the file's name. Hover the file
+The first line of a run reads `Run · fresh Python · train.py`, with your
+file's name. Hover that line to read what "fresh Python" means. Hover the file
 name in the results header for the exact command, the folder it ran in and
 the exit code. The header also shows the elapsed time. When the program ends,
 a last line says whether it finished, was stopped, or ended with an error. A
@@ -439,11 +475,62 @@ file with no `# %%` lines has no cells: Shift+Enter is an ordinary Enter
 there, and Ctrl+Shift+F5 runs the whole file in the console. A syntax error in a cell is reported on its real line in the
 file.
 
-The first run starts the console under the selected interpreter (the status
-bar shows Console off / starting / ready / busy / error). State persists
-across runs until you restart it from ☰ › Console. Ctrl+Shift+. interrupts a
-running cell. A bare expression at the end of a cell echoes its value, and
-the value renders by its type:
+The first run starts the console under the selected interpreter. The Output
+tab then reads `Console started. It has no variables yet.` under the label of
+that first cell. Variables stay in the console until you restart it or clear
+them from ☰ › Console. Ctrl+Shift+. interrupts a running cell.
+
+**The status bar says what the console holds.** The console item reads one
+of:
+
+| Status bar                   | Means                                                    |
+| ---------------------------- | -------------------------------------------------------- |
+| `Console off`                | It is not running. Running a cell starts it.             |
+| `Console starting`           | It is starting.                                          |
+| `Console ready, empty`       | It is running and has no variables yet.                  |
+| `Console ready, 7 variables` | It holds that many variables from the code you have run. |
+| `Console busy`               | It is running code.                                      |
+| `Console stopped`            | It stopped unexpectedly. Click the item to restart it.   |
+
+The number is the number of entries in the Variables tab. The top of the
+Variables tab shows the same state, for example "ready, 7 variables".
+
+**Each cell shows whether it has run.** The run button at the end of a
+`# %%` line (and on the first line, for the lines above the first `# %%`)
+changes its text:
+
+| The button reads                    | Means                                                       |
+| ----------------------------------- | ----------------------------------------------------------- |
+| `▶ run`                             | The cell has not run in this console.                       |
+| `running…`                          | It is running, or waiting for the cell before it to finish. |
+| `▶ run · ran 14:02`                 | It ran at that time without an error.                       |
+| `▶ run · error 14:02`               | It ran at that time and stopped with an error.              |
+| `▶ run · edited since it ran`       | You have changed the cell's code since it last ran.         |
+| `▶ run · ran before the cell above` | It ran, and after that a cell above it was run again.       |
+
+Hover the button for a sentence that says the same. The last two rows
+describe your code and the order of your runs. They do not say the result is
+wrong. "Ran before the cell above" means the result may depend on values the
+cell above has since replaced; run the cell again to be sure. Adding or
+removing blank lines at the end of a cell does not count as an edit. When the
+console restarts, stops or has its variables cleared, every cell goes back to
+`▶ run`, because the console no longer holds anything those cells made.
+
+**Edited since this ran.** When you change the code of a cell, a selection or
+a file after it ran in the console, the results it produced are still in the
+Output tab, and they came from the earlier code. SPAWN marks them: the first
+line of the block gains ` · edited since this ran`, for example
+`Cell · lines 12 to 20 · the console remembers variables · edited since this ran`,
+and the block is drawn in the muted text colour. A table or chart in the
+block shows the note "edited since this ran" above itself. Hover a marked
+line to read: "The code that produced this has been edited since it ran. What
+is shown here came from the earlier code." Run the code again for results
+from the code as it is now. If you undo the change, the note goes away.
+Results from Run (F5) are never marked this way: they are the record of a
+program that has finished.
+
+A bare expression at the end of a cell echoes its value, and the value
+renders by its type:
 
 | Value                                                                                            | Renders as                                                                                              |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
@@ -490,6 +577,69 @@ Beside **Files**, the **Variables** tab lists every variable with its shape or v
 most recently changed first; click one to inspect it. Hovering a name in the
 editor while the console is idle shows a compact card with the same
 information.
+
+**Starting again from nothing: the Console menu.** These commands are in
+☰ › Console and in Search all commands (Ctrl+Shift+P). None has a keyboard
+shortcut.
+
+| Command                               | What it does                                                                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Run All Cells Above**               | Runs every cell from the top of the file down to the cell the cursor is in, in the console as it is. No restart. |
+| **Restart and Run All**               | Restarts the console, then runs every cell of the file from the top.                                             |
+| **Restart and Run Through This Cell** | Restarts the console, then runs the cells from the top down to the cell the cursor is in.                        |
+| **Restart Interactive Console**       | Restarts the console. Every variable is cleared. The Output tab reads `Console restarted. It has no variables.`  |
+| **Clear Variables**                   | Removes your variables without restarting Python. See below: this is not a complete fresh start.                 |
+| **Inspect State**                     | Opens the Variables tab with a few sentences above the list about the console and what has run in it.            |
+
+The three commands that run several cells run them one at a time. Each cell
+gets its own label in the Output tab and its own state on its run button. If
+a cell stops with an error, the cells below it are not run, and a line says
+so: "The cell at lines 12 to 20 did not finish, so the cells below it were
+not run." Empty cells are skipped. **Run All Cells Above** used to send all
+of those cells to the console as one piece; it now works cell by cell like
+the other two.
+
+The two "Restart and Run" commands are also in a small menu on each cell:
+press the ▾ beside the cell's run button, or right-click the run button.
+From there, **Restart and Run Through This Cell** stops after that cell.
+
+**When SPAWN asks first.** A restart or a clear loses your variables, so
+SPAWN asks before it does either, and names what will go: "Restart the
+console? These 7 variables will be cleared: df, model, X, y and 3 more. Files
+on disk are not changed." The buttons are **Restart** (or **Restart and
+run**) and **Keep variables**. It asks only when there is something to lose.
+A console with no variables restarts without a question. The restart button
+in the Variables tab (the bin icon) asks the same question.
+
+**Clear Variables is partial.** It asks: "Clear 7 variables? Imported
+libraries stay loaded, and settings changed inside them (random seeds, plot
+styles) are not reset. Restart for a completely fresh start." The buttons
+are **Clear variables** and **Keep variables**. In detail:
+
+- Every name your code made is removed: variables, functions, classes, and
+  the names of imported libraries such as `pd`. Run your `import` lines
+  again before you use them. They are quick the second time, because Python
+  still has the libraries loaded.
+- Whatever your code changed inside a library stays changed: a random seed
+  you set, a plot style you chose.
+- Afterwards the Output tab reads "Variables cleared. Imported libraries are
+  still loaded." A table from before the clear can no longer load more
+  rows. It says its variable was removed when the variables were cleared, and
+  asks you to run the cell again.
+- The command is available only while the console is ready (not while it is
+  off, starting, busy or stopped).
+
+Use **Restart Interactive Console** when you want to be sure nothing is left
+over. Use Run (F5) to see what the file does on its own.
+
+**Inspect State** shows, above the list of variables: the Python version and
+the path of the interpreter; when the console started and how many times
+code has run in it, with the files that code came from; the working folder;
+and, for the file in the editor, which cells have been edited since they ran
+and which ran before a cell above them. For example: "In train.py, the cell
+at line 12 has been edited since it ran." If the console is not running it
+reads "The Interactive Console is not running. Run a cell to start it." The
+× at its corner hides it.
 
 **Values next to your code.** After a cell, a selection or the whole file
 runs in the Interactive Console, a faint label at the end of a line shows
@@ -929,7 +1079,9 @@ back". "Save as…" is Ctrl+Shift+S.
 | Ctrl+Shift+.     | Interrupt the Interactive Console                                                  |
 | Ctrl+Shift+V     | Show or hide Variables                                                             |
 
-Restart Interactive Console and Run All Cells Above are in ☰ › Console.
+These have no key and are in ☰ › Console: Run All Cells Above, Restart and
+Run All, Restart and Run Through This Cell, Restart Interactive Console,
+Clear Variables and Inspect State (section 4).
 
 ### Editor
 
@@ -1000,8 +1152,9 @@ undo history for code, and scroll position for a handout.
 - **Status bar:** the run state reads ready to run, running with the time so
   far, finished, ended with an error, or stopped; click it to show or hide the
   results. Click the interpreter to select a Python interpreter; the torch
-  item to check again; the console item to show variables (or restart after an
-  error); **Code help** to restart it or set it up; the project name to open
+  item to check again; the console item (`Console ready, 7 variables`) to show
+  the Variables tab, or to restart the console when it reads
+  `Console stopped`; **Code help** to restart it or set it up; the project name to open
   another; Ln/Col and the character count to go to a line; the theme name to
   choose a theme. **Memory**
   shows how much of the machine's memory is in use.
@@ -1027,8 +1180,19 @@ undo history for code, and scroll position for a handout.
 
 ## Try it
 
-**Try an example** on the start page copies nine beginner programs to
-`Documents/SPAWN Examples` and opens the first:
+Under **Try an example**, the start page offers **Python basics** and **My
+first model**. Choosing either one copies three sets of files to
+`Documents/SPAWN Examples` and opens the first file of the set you chose:
+
+| Set            | Where it is copied                        | On the start page      |
+| -------------- | ----------------------------------------- | ---------------------- |
+| Python basics  | `Documents/SPAWN Examples`                | yes                    |
+| My first model | `Documents/SPAWN Examples/my first model` | yes                    |
+| Feature tour   | `Documents/SPAWN Examples/feature tour`   | no; open it from Files |
+
+### Python basics
+
+Nine short programs, one idea each. Run each with F5.
 
 | File                             | Shows                                          |
 | -------------------------------- | ---------------------------------------------- |
@@ -1040,24 +1204,83 @@ undo history for code, and scroll position for a handout.
 | `08_guessing_game.py`            | a small game that puts them together           |
 | `09_fix_the_mistake.py`          | an error on purpose, and how SPAWN explains it |
 
-The data and machine-learning tour is in the subfolder
-`more (data and machine learning)`. It needs packages a first-week learner
-will not have yet:
+### My first model
 
-| File                                      | Shows                                                                                   |
-| ----------------------------------------- | --------------------------------------------------------------------------------------- |
-| `main.py`                                 | `input()` inside SPAWN                                                                  |
-| `train.py`                                | live loss and accuracy curves, pure Python                                              |
-| `overfit.py`                              | `loss` vs `val_loss` with the gap shaded, a spike kept off-scale, one-off prints listed |
-| `renderers.py`                            | Shift+Enter cells: dict → table, confusion matrix, image grids, array card              |
-| `dataframe.py`                            | a pandas table in the Interactive Console (needs pandas in the interpreter)             |
-| `torch_train.py`                          | torch version and device in the status bar (needs torch)                                |
-| `tensor_shapes.py`                        | a shape-mismatch error with clickable frames                                            |
-| `progress.py`                             | carriage-return bars                                                                    |
-| `error.py`, `syntax_error.py`, `flood.py` | tracebacks and a 20,000-line flood                                                      |
+Five exercises that take one small table from a text file to a trained
+model. Do them in order. Each is an ordinary Python program.
+
+| File                     | Needs   | How to run it                   | What you do                                                                                         |
+| ------------------------ | ------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `1_count_empty_cells.py` | nothing | F5                              | Read `fruit.csv` with a loop and count the empty cells in each column.                              |
+| `2_inspect_and_fix.py`   | pandas  | Shift+Enter, one cell at a time | Load the same table with pandas, read the Dataset check card, fix what it found, press Check again. |
+| `3_train_and_inspect.py` | pandas  | F5                              | Train a small model written in plain Python and list the fruits it got wrong, by their id.          |
+| `4_learning_rate.py`     | nothing | F5, twice                       | Change `LR` from 0.15 to 0.015, write down what you expect, run it, and compare the two runs.       |
+| `5_held_out.py`          | nothing | F5, twice                       | The same model, measured on 100 points it did not learn from.                                       |
+
+The folder also holds `fruit.csv` and a `README.md`. `fruit.csv` is the data
+for exercises 1 to 3: 121 rows of apples and oranges, with an id, a weight, a
+width, a colour and the kind of fruit. The numbers are made up, and the gaps
+and mistakes in it are there on purpose. Click it in Files to read it.
+Exercises 4 and 5 make their own points and read no file.
+
+How the exercises work:
+
+- The questions are comments in the files. Most ask you to guess what will
+  happen before you run something, and leave a line such as `# My guess:` to
+  write on. Nothing checks your answers or keeps count.
+- Exercise 2 is in three `# %%` cells. It is the one that uses the
+  Interactive Console, so `df` is remembered from one cell to the next.
+- Exercises 2 and 3 start with `import pandas`. If pandas is not installed,
+  Python stops with `ModuleNotFoundError`. That is the real error. SPAWN's
+  error card explains it and offers to install pandas. Then run the file
+  again.
+- To compare the two runs in exercises 4 and 5, open the Metrics tab, press
+  **Compare** and tick the two runs (section 5).
+- Every file also runs without SPAWN: `python 1_count_empty_cells.py` in a
+  terminal, from that folder.
+
+### Feature tour
+
+One small program for each thing SPAWN does, for looking around the app.
+Some need packages a first-week learner will not have yet:
+
+| File                                      | Shows                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `main.py`                                 | `input()` inside SPAWN                                                                              |
+| `train.py`                                | live loss and accuracy curves, pure Python                                                          |
+| `overfit.py`                              | a simulation (formulas, no model): `loss` vs `val_loss` with the gap shaded, a spike kept off-scale |
+| `renderers.py`                            | Shift+Enter cells: dict → table, confusion matrix, image grids, array card (needs numpy)            |
+| `dataframe.py`                            | a pandas table in the Interactive Console (needs pandas)                                            |
+| `torch_train.py`                          | a training loop with PyTorch, and the torch version and device in the status bar (needs torch)      |
+| `tensor_shapes.py`                        | a shape-mismatch error with clickable frames                                                        |
+| `progress.py`                             | carriage-return bars                                                                                |
+| `error.py`, `syntax_error.py`, `flood.py` | tracebacks and a 20,000-line flood                                                                  |
+
+Three of these files were corrected:
+
+- `overfit.py` trains nothing. Its numbers come from formulas. It now says so
+  in its first printed lines: "This is a simulation: the numbers come from
+  formulas, not from a model."
+- `dataframe.py` and `torch_train.py` used to catch a missing package, print
+  a terminal command and finish as if they had worked. They now import
+  pandas and torch plainly. If the package is missing, the run stops with
+  `ModuleNotFoundError`, and SPAWN's error card offers to install it.
+
+**If you tried the examples before.** The feature tour folder used to be
+called `more (data and machine learning)`. The next time you choose an
+example, SPAWN renames that folder to `feature tour` and your files in it
+come along. Two things follow:
+
+- Entries under **Continue** that point into the old folder name no longer
+  open. Open the file from Files instead.
+- SPAWN never overwrites a file that is still there, so an older copy of
+  `overfit.py`, `dataframe.py` or `torch_train.py` stays as it was. To get
+  the corrected file, delete your copy and choose an example again.
+
+If both folder names exist, SPAWN leaves both alone.
 
 The Word handout `assignment.docx` is in the repository's `examples/tour`
-folder. Try an example copies only the `.py` files and the tour's
+folder. Choosing an example copies only the `.py` files and the tour's
 `README.md`, so the handout is not copied. It is a sample for trying the
 reader and Pin Handout, not a complete assignment: it has no starter code
 and no tests. To try it, open `examples/tour` from a copy of the repository
@@ -1073,6 +1296,8 @@ as a project and click `assignment.docx` in Files.
 - Sorting a whole polars table. A polars table is sorted among the rows
   loaded so far, and the caption says so.
 - Keeping one run as a baseline to compare every later run with. Proposed.
+- A "Compare with previous run" button. For now, press Compare in the
+  Metrics tab and tick the two runs. Proposed.
 - Keyboard shortcuts for Pin Handout.
 - Local highlights or checkboxes in a handout.
 - Rename symbol across files: it renames within the current file only.

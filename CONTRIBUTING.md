@@ -77,6 +77,46 @@ them. Run it twice: once with those packages, and once with a bare Python
 3.9, the oldest version SPAWN supports. `pool.py` must stay standard library
 only.
 
+### The example tests
+
+`examples/run_examples.py` runs every bundled example and checks the numbers
+that the comments in `examples/first_model` quote. Like the console tests,
+it is not part of `npm run check` and CI does not run it. Run it yourself
+whenever you change anything under `examples/`:
+
+```
+python3 examples/run_examples.py <python> [<python> ...]
+```
+
+Each `<python>` is the full path of an interpreter to test with. With no
+argument it uses the interpreter running the script. Give it two: the oldest
+Python SPAWN supports (3.9, with no packages) and the newest one you have
+with pandas installed, for example:
+
+```
+python3 examples/run_examples.py /usr/bin/python3 .venv/bin/python
+```
+
+For each interpreter the script copies `examples/` to a temporary folder and
+runs every `.py` file from its own folder, with `time.sleep` switched off.
+It answers `input()` for the files that ask, and expects the error from the
+files that fail on purpose. A file whose package (pandas, numpy or torch) is
+not installed in that interpreter is skipped, and the script says so; for a
+skipped file it only checks that the file is valid Python for that version.
+It also checks that `examples/first_model/make_fruit.py` still writes the
+`fruit.csv` in the repository, and that the numbers the exercises quote
+(for example `epoch 60/60 loss: 0.1674 acc: 0.953`) still come out and are
+still quoted. It prints one line per check, then a total such as
+"112 passed, 0 failed, 7 skipped", and exits non-zero if any check failed.
+
+The script uses the standard library only and must keep running on Python
+3.9. If you change an exercise so that a quoted number changes, change the
+comment and the script together.
+
+`src/app/examples.ts` decides which files are copied to the student.
+`make_fruit.py` and `run_examples.py` are tools for contributors and are not
+copied.
+
 ## Terminology
 
 User-facing text uses standard Python and IDE terms, the ones a student meets
@@ -155,8 +195,9 @@ separately. Unit tests do not show that a gesture feels right, that a pane
 lays out on WebKitGTK, or that the Trash works on Windows. List what you
 tried by hand, and on which system, apart from the test results. Leave what
 you could not try as "pending verification" with the steps someone else can
-follow. [docs/PHASE1_CHECKLIST.md](docs/PHASE1_CHECKLIST.md) is the worked
-example, and `POLISH_AUDIT.md` uses the same separation for its entries.
+follow. [docs/PHASE1_CHECKLIST.md](docs/PHASE1_CHECKLIST.md) and
+[docs/PHASE2_CHECKLIST.md](docs/PHASE2_CHECKLIST.md) are the worked
+examples, and `POLISH_AUDIT.md` uses the same separation for its entries.
 
 ## Conventions
 

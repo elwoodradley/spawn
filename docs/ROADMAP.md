@@ -1,6 +1,6 @@
 # SPAWN roadmap
 
-_Updated 2026-12-15 on branch `phase-1`. This page has two parts. The list
+_Updated 2026-12-15 on branch `phase-2`. This page has two parts. The list
 below is the current plan. Everything under [History](#history) is the older
 implementation plan, kept as a record._
 
@@ -18,6 +18,11 @@ This is current behaviour. [GUIDE.md](GUIDE.md) describes all of it.
   in the results. Stop, clickable tracebacks, error cards.
 - The Interactive Console: `# %%` cells, selections, tables, array cards,
   figures, Variables, values beside the code, dataset checks.
+- A label on every block of results that says where it came from, a state on
+  every cell, and commands that restart the console and run the cells again
+  (new in Phase 2, on branch `phase-2`; see below).
+- Two example sets on the start page, "Python basics" and "My first model"
+  (the second is new in Phase 2, on branch `phase-2`; see below).
 - The Metrics tab: live curves, training notes, kept runs, Compare.
 - Check Before Submitting (F6).
 - Code help through pyright (optional).
@@ -25,8 +30,7 @@ This is current behaviour. [GUIDE.md](GUIDE.md) describes all of it.
 - Word handouts as read-only tabs, and **Pin Handout** (new in Phase 1).
 - Line length in the status bar and selecting lines and blocks from the line
   numbers (new in Phase 1).
-- 22 themes plus Omarchy, Save as, the start page and the nine beginner
-  examples.
+- 22 themes plus Omarchy, Save as, and the start page.
 
 There is no published download. A draft v0.1.0 release exists on GitHub and is
 not published. SPAWN is built from source.
@@ -53,26 +57,49 @@ the exact steps and the evidence for every line.
 | 7. Performance and recovery                                   | Partly | Trash on Windows. The output flood, Stop, console interrupt and restart, and dialog focus were not measured or reviewed again.                |
 | 8. Handout quality                                            | Partly | Pin Handout is built. The audit of mixed Word content across themes needs the running app and has not been done.                              |
 | Documentation: vision, roadmap, checklist, guide              | Done   |                                                                                                                                               |
-| Phase 2 proposal                                              | Done   | Awaiting the owner's review.                                                                                                                  |
+| Phase 2 proposal                                              | Done   | The owner answered questions 1 to 3 on 2026-12-15. Questions 4 to 10 are open.                                                                |
+
+### Now: Phase 2 work built on branch `phase-2`
+
+Two parts of [PHASE2_PROPOSAL.md](PHASE2_PROPOSAL.md) are built: section 2
+(execution state) and section 3 (examples). The code is on branch `phase-2`,
+which has not been merged. "Done" means implemented and covered by automated
+tests. **Neither has been seen working in the running app.**
+[PHASE2_CHECKLIST.md](PHASE2_CHECKLIST.md) lists the evidence and the steps
+of the hands-on pass.
+
+| Item                                                                                                     | Status | What is missing                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Result labels (`Run · fresh Python · train.py`), "edited since this ran", cell states                    | Partly | Hands-on verification. Not built: the word Run or Console in the results header, the label in the Check tab, and a tooltip on each phrase (the whole line has one tooltip).                                                                   |
+| Console commands: Restart and Run All, Restart and Run Through This Cell, Clear Variables, Inspect State | Done   | Hands-on verification. Whether to keep Clear Variables is an open question for the owner.                                                                                                                                                     |
+| Run All Cells Above runs cell by cell and stops at the first failure                                     | Done   | Hands-on verification.                                                                                                                                                                                                                        |
+| "My first model": five exercises and `fruit.csv`, beside "Python basics" on the start page               | Done   | Hands-on verification. Exercise 4 tells the student to press Compare and tick two runs, because "Compare with previous run" is not built. Not tried with pandas 2.x. Not tried on students.                                                   |
+| Tour examples fixed; tour folder renamed to `feature tour`                                               | Done   | Hands-on verification. `torch_train.py` has never been executed by the example tests, because no test Python had torch. Renaming an existing folder breaks recent-file entries that point into it; the owner has not said this is acceptable. |
+| `examples/run_examples.py`                                                                               | Done   | It is run by hand. It is not part of `npm run check` or CI.                                                                                                                                                                                   |
 
 ### Next: proposed, not built
 
-[PHASE2_PROPOSAL.md](PHASE2_PROPOSAL.md) is a proposal. None of it is built,
-and none of it will be built before the owner has reviewed it. In short:
+The rest of [PHASE2_PROPOSAL.md](PHASE2_PROPOSAL.md) is still a proposal.
+None of the following is built:
 
 - **A visual debugger**: the executing line, local variables and what changed,
   breakpoints, step into / over / out, pause and stop, inside the window. The
   proposal recommends building it on the standard library's `bdb`, not on
   debugpy and DAP as [ARCHITECTURE.md](ARCHITECTURE.md) and
-  [RESEARCH.md](RESEARCH.md) once planned. The owner has not decided.
-- **Execution state**: making the difference between a fresh Run and the
-  Interactive Console explicit, with restart-and-run commands.
-- **Examples**: a "Train your first model" path beside the beginner examples.
-- **A data explorer**, **experiment comparison** (including a pinned baseline
-  run) and, later, **model visualization**.
+  [RESEARCH.md](RESEARCH.md) once planned. The owner accepted that
+  recommendation on 2026-12-15, along with the answers to questions 2 and 3.
+  Accepting them is not yet a go-ahead to build, and the key for Debug File
+  is still open.
+- **Experiment comparison additions**: "Compare with previous run", a pinned
+  baseline run, names and notes on runs, and a list of what differed in the
+  environment. Compare itself exists from Phase 1.
+- **A data explorer**.
+- Later, **model visualization** (a plan only).
+- From section 2, the three pieces listed as not built in the table above.
 
-Also next, from the Phase 1 checklist: the hands-on pass on macOS, Linux
-(Omarchy) and Windows, and the items marked "Partly" above.
+Also next: the hands-on pass on macOS, Linux (Omarchy) and Windows for both
+phases, the items marked "Partly" in the two tables above, and the owner's
+answers to open questions 4 to 10 of the proposal.
 
 ### Later: deferred on purpose
 
@@ -343,7 +370,8 @@ Each step ends with `npm run check`, a release build, and a hands-on run.
   Run/Stop, Check), and results that sit beside or below the code and can be
   moved or hidden.
 - A start page with New file, Try an example and Open a project, and a list
-  of recent files and projects.
+  of recent files and projects. (Since changed on branch `phase-2`: New file
+  and Open a project, then two example sets under "Try an example".)
 - Nine beginner examples, copied to `Documents/SPAWN Examples`.
 - An answer box for `input()` beside the question.
 - The SPAWN character: a face that shows idle, running, finished and error.

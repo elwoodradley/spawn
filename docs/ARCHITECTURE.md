@@ -37,7 +37,8 @@ src/                         TypeScript, SolidJS
               omarchy.ts (the theme that follows Omarchy's palette)
   app/        state (project root, tabs, active file), command registry,
               keybindings, clutch.ts (session persistence), Welcome (the
-              start page), examples.ts (Try an example), handout.ts and
+              start page, with the two example sets), examples.ts (copies
+              the bundled examples to Documents/SPAWN Examples), handout.ts and
               handoutCommands.ts (the pinned handout), OutsideBanner (the
               notice for a file that is not part of the project)
   editor/     CodeMirror setup, document registry, dirty tracking, save;
@@ -49,7 +50,15 @@ src/                         TypeScript, SolidJS
   viewer/     .docx handouts, read-only, in a tab or pinned beside the code
               (mammoth → sanitized HTML), each with its own find and zoom
   pool/       Interactive Console: protocol (display payloads), live
-              client, cell commands, Variables pane
+              client, cell commands, Variables pane; labels.ts (the line
+              that says where a block of results came from, and the restart
+              and clear questions), cellState.ts (the state of each cell and
+              of the console, pure), execTracker.ts (the log of what was
+              sent to the console, carried through edits), runPiece.ts
+              (sends one cell, selection or file, one at a time),
+              stateCommands.ts (restart and run, clear variables, inspect
+              state), inspectState.ts and ConsoleSummary.tsx (the summary
+              above the variable list), status.ts (the status bar text)
   spawn/      run controller, output model, croak.ts (traceback parser),
               metrics parser for the Metrics panel (loss curves, tqdm, epochs),
               health.ts and healthText.ts (training notes: what was seen,
@@ -73,8 +82,11 @@ src/                         TypeScript, SolidJS
               context menu, dialogs, tabs, splitter, status bar, palette
   styles/     base.css; reads --sp-* tokens only
 themes/       shipped theme files (data, validated by tests)
-examples/     beginner/ (nine numbered programs) and tour/ (data and ML);
-              bundled and copied to Documents/SPAWN Examples on request
+examples/     beginner/ (nine numbered programs), first_model/ (five
+              exercises, fruit.csv, and make_fruit.py which writes it) and
+              tour/ (one file per feature); bundled and copied to
+              Documents/SPAWN Examples on request. run_examples.py runs
+              them all and checks the numbers the exercises quote
 src-tauri/src/
   lib.rs      builder, plugins, handler list, Linux render workaround
   error.rs    one Error type, serialised as a message string

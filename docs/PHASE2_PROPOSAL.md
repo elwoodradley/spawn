@@ -1,8 +1,10 @@
 # SPAWN Phase 2 proposal
 
-**Status: proposal for the owner to review. Nothing in this document is built.**
-No Phase 2 code should be written until the owner has answered the questions in
-section 8.
+**Status: proposal for the owner to review.** Sections 2 and 3 have since
+been built on branch `phase-2`; each starts with a status note that says what
+was built, what was not and what differed. Nothing else in this document is
+built. [PHASE2_CHECKLIST.md](PHASE2_CHECKLIST.md) records the evidence. The
+remaining sections wait for the owner's answers to the questions in section 8.
 
 Written 2026-12-15 against branch `phase-1`, while Phase 1 was still in
 progress. Where this document depends on a Phase 1 change (line selection in
@@ -725,6 +727,48 @@ dropped, accept timeout.
 
 ## 2. Execution state: fresh Run, persistent Console, stale results
 
+> **Status, 2026-12-15: built on branch `phase-2` (commit `7470ec8`), with
+> three pieces left out. Not yet seen in the running app.** The text below is
+> the proposal as written and has not been edited.
+>
+> **Built:** the labels for Run, a cell, a selection and the file in the
+> console (2.2); "Console started. It has no variables yet."; the
+> "edited since this ran" note and muted block (2.3); both state machines
+> (2.4); all five commands, the two questions and the small menu on a cell's
+> run button (2.5); the `clear_variables` and `state` ops in `pool.py`.
+>
+> **Not built:**
+>
+> - The word Run, Debug or Console in the results header (2.2).
+> - The `Check · fresh Python · train.py` label in the Check tab (2.2). The
+>   wording exists in `src/pool/labels.ts` and nothing uses it yet. The Debug
+>   label waits for the debugger.
+> - A tooltip on each phrase (2.2). The whole label line carries one tooltip,
+>   with the sentence for its kind.
+>
+> **Differed from the proposal:**
+>
+> - "Run All Cells Above" itself now runs one cell at a time and stops at the
+>   first failure, like the two restart commands.
+> - Cells, selections and files sent to the console wait their turn in the
+>   frontend (`src/pool/runPiece.ts`), so each label is written when its own
+>   output starts. A piece still waiting when the console stops or restarts
+>   is dropped.
+> - The line `console ready · Python 3.12` is gone from the Output tab. The
+>   Python version is in Inspect State. The status bar's "Console error" is
+>   now "Console stopped".
+> - Inspect State counts how many times code has run in the console (cells,
+>   selections and files, failed ones included). It does not count cells.
+>   The `state` op also returns the Python version, the interpreter's path
+>   and the working folder.
+> - Clear Variables also removes the names of imported modules (the modules
+>   stay loaded), and puts every cell back to "not run".
+> - The menu entries are in title case: "Restart and Run All", "Restart and
+>   Run Through This Cell", "Clear Variables", "Inspect State".
+> - The code is spread over more files than listed: `labels.ts`,
+>   `cellState.ts`, `execTracker.ts`, `runPiece.ts`, `stateCommands.ts`,
+>   `inspectState.ts` and `ConsoleSummary.tsx` in `src/pool/`.
+
 ### 2.1 The problem
 
 SPAWN has two ways to execute code and they differ in the way that matters
@@ -872,6 +916,47 @@ Size: about one week. No new dependencies.
 ---
 
 ## 3. Examples: "Python basics" and "My first model"
+
+> **Status, 2026-12-15: built on branch `phase-2` (commit `bd1afeb`). Not yet
+> seen in the running app, and not yet tried on students.** The text below is
+> the proposal as written and has not been edited.
+>
+> **Built:** the two choices on the start page (3.1); `fruit.csv` and
+> `make_fruit.py` (3.2); the five exercises and the README (3.3, 3.4); the
+> three fixes to the tour examples and the folder name `feature tour` (3.5);
+> and the test the last paragraph asks for, `examples/run_examples.py`.
+>
+> **Not built, or not available:**
+>
+> - "Compare with previous run" belongs to section 5 and does not exist. The
+>   comment in `4_learning_rate.py` therefore reads "In the Metrics tab,
+>   press Compare and tick the two runs." Exercise 5 says the same.
+> - `run_examples.py` is run by hand. It is not part of `npm run check` or
+>   CI (see question 10).
+>
+> **Differed from the proposal:**
+>
+> - The start page now has "New file" and "Open a project", then a heading
+>   "Try an example" with two buttons, "Python basics" and "My first model".
+>   There is no longer a single "Try an example" button.
+> - In exercise 2, `pd.to_numeric` changes nothing: pandas already reads
+>   `n/a` as missing when it loads the file. The exercise says so and keeps
+>   the line as the one that makes sure.
+> - `fruit.csv` has 121 rows: 120 fruits and the one duplicated row.
+> - An existing `more (data and machine learning)` folder is renamed to
+>   `feature tour` with its contents, where the proposal only named the new
+>   folder. Recent-file entries that point into the old name stop working,
+>   and older copies of the three fixed tour files are left as they are.
+>   This is a decision for the owner in the checklist.
+>
+> **Measured by `run_examples.py`** on Python 3.9 (no packages) and 3.12
+> (with pandas): exercise 1 counts 5 empty cells in `weight_g`, 3 in
+> `width_mm` and 1 in `kind`; exercise 2 reports 6 missing in `weight_g`;
+> exercise 3 gets 104 of 113 fruits right; exercise 4 ends at loss 0.1674
+> and accuracy 0.953 with `LR = 0.15`, and loss 0.4119 and accuracy 0.953
+> with `LR = 0.015`; exercise 5 ends at `val_acc` 0.940 and 0.950.
+> `torch_train.py` was never executed, because neither Python had torch.
+> pandas 2.x was not tried.
 
 ### 3.1 What changes
 
