@@ -30,7 +30,24 @@ describe("normalizeClutch", () => {
       sidebarVisible: false,
       outputVisible: true,
       sidebarTab: "pool",
+      // Saved sessions from before the pinned handout have none.
+      handout: null,
+      handoutWidth: 380,
+      handoutCollapsed: false,
     });
+  });
+
+  it("keeps a pinned handout and its pane, and ignores a malformed one", () => {
+    const kept = normalizeClutch({
+      handout: "/b/a.docx",
+      handoutWidth: 420,
+      handoutCollapsed: true,
+    });
+    expect(kept.handout).toBe("/b/a.docx");
+    expect(kept.handoutWidth).toBe(420);
+    expect(kept.handoutCollapsed).toBe(true);
+    expect(normalizeClutch({ handout: 7, handoutWidth: "wide" }).handout).toBeNull();
+    expect(normalizeClutch({ handout: 7, handoutWidth: "wide" }).handoutWidth).toBe(380);
   });
 
   it("falls back to the brood tab for an unknown sidebar tab", () => {

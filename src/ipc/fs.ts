@@ -5,6 +5,7 @@
  * cheap string operations, so `joinPath`, `dirName` and `baseName` are done
  * here with the platform separator.
  */
+import { invoke } from "@tauri-apps/api/core";
 import { sep } from "@tauri-apps/api/path";
 import {
   exists as tauriExists,
@@ -97,7 +98,17 @@ export async function renamePath(from: string, to: string): Promise<void> {
   await rename(from, to);
 }
 
-/** Delete a file or a whole directory tree. */
+/**
+ * Move a file or folder to the system's Trash, where it can be got back.
+ * Rejects when the system has no Trash SPAWN can use (Windows for now, an
+ * external disk on macOS, Linux without `gio`); the caller then decides
+ * whether to delete for good.
+ */
+export function trashPath(path: string): Promise<void> {
+  return invoke<void>("fs_trash", { path });
+}
+
+/** Delete a file or a whole directory tree, for good. */
 export function removePath(path: string): Promise<void> {
   return remove(path, { recursive: true });
 }

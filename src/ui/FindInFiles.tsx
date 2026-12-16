@@ -13,11 +13,12 @@ import {
   DEFAULT_SEARCH_OPTIONS,
   isProbablyBinary,
   previewOf,
+  searchSummary,
   searchText,
   type SearchMatch,
   type SearchOptions,
 } from "../brood/search";
-import { readText } from "../ipc";
+import { fileInfo, readText } from "../ipc";
 import Icon from "./Icon";
 import "./FindInFiles.css";
 
@@ -38,6 +39,8 @@ interface FileHits {
 }
 
 export const RESULT_CAP = 2000;
+/** Files larger than this are data, not code, and are not searched. */
+export const MAX_SEARCH_BYTES = 2 * 1024 * 1024;
 const YIELD_EVERY = 25;
 
 export default function FindInFiles() {
@@ -70,13 +73,21 @@ export default function FindInFiles() {
     setStatus("searching…");
     let total = 0;
     let scanned = 0;
+    let skipped = 0;
     const files = await broodFiles(root, mine);
     for (const path of files) {
       if (mine.cancelled) return;
       if (total >= RESULT_CAP) break;
-      scanned++;
       let text: string;
       try {
+        // A coursework folder holds datasets and saved models. Reading a
+        // multi-gigabyte CSV into memory on every keystroke would stall the
+        // app, so anything too big to be code is not opened at all.
+        if ((await fileInfo(path)).size > MAX_SEARCH_BYTES) {
+          skipped++;
+          continue;
+        }
+        scanned++;
         text = await readText(path);
       } catch {
         continue;
@@ -90,12 +101,7 @@ export default function FindInFiles() {
       if (scanned % YIELD_EVERY === 0) await new Promise((r) => setTimeout(r, 0));
     }
     if (mine.cancelled) return;
-    const capped = total >= RESULT_CAP ? " (capped)" : "";
-    setStatus(
-      total === 0
-        ? `No matches in ${scanned} files.`
-        : `${total} matches in ${results.files.length} files${capped}`,
-    );
+    setStatus(searchSummary(total, results.files.length, scanned, skipped, total >= RESULT_CAP));
   };
 
   const schedule = () => {

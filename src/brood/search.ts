@@ -85,3 +85,24 @@ export function previewOf(
     after: match.text.slice(match.end, to) + (to < match.text.length ? "…" : ""),
   };
 }
+
+/** The line under the search box once a search has finished. */
+export function searchSummary(
+  matches: number,
+  filesWithMatches: number,
+  scanned: number,
+  skipped: number,
+  capped: boolean,
+): string {
+  const count = (n: number, word: string, plural = `${word}s`) =>
+    `${n.toLocaleString()} ${n === 1 ? word : plural}`;
+  const large =
+    skipped === 0
+      ? ""
+      : ` ${count(skipped, "large file")} (over 2 MB) ${skipped === 1 ? "was" : "were"} not searched.`;
+  if (matches === 0) return `No matches in ${count(scanned, "file")}.${large}`;
+  const first = capped
+    ? `Showing the first ${matches.toLocaleString()} matches`
+    : count(matches, "match", "matches");
+  return `${first} in ${count(filesWithMatches, "file")}.${large}`;
+}

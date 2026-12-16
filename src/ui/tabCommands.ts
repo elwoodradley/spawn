@@ -15,12 +15,17 @@ import {
   setLastCroak,
   tabs,
 } from "../app/state";
+import { pinHandout, setRecentTabsSource } from "../app/handout";
 import { expandDirectory } from "../brood/store";
+import { isViewerPath } from "../viewer/docx";
 import { dirName } from "../ipc";
 import { mruAt, neighbourIndex, reconcileMru, touchMru } from "./tabOrder";
 
 const [mru, setMru] = createSignal<readonly string[]>([]);
 export { mru };
+// Pinning a handout goes back to the code file used last; this is where
+// that history is kept.
+setRecentTabsSource(mru);
 
 /** Frozen while Mod is held so repeated Mod-Tab walks deeper into history. */
 let cycle: { snapshot: readonly string[]; steps: number } | null = null;
@@ -182,7 +187,18 @@ export function registerTabCommands(): () => void {
 
 /** Right-click entries for one tab. */
 export function tabMenu(path: string) {
+  const handout = isViewerPath(path)
+    ? [
+        {
+          kind: "action" as const,
+          label: "Pin Handout",
+          run: () => pinHandout(path),
+        },
+        { kind: "separator" as const },
+      ]
+    : [];
   return [
+    ...handout,
     { kind: "action" as const, label: "Close", run: () => closeTab(path) },
     { kind: "action" as const, label: "Close others", run: () => closeOthers(path) },
     { kind: "action" as const, label: "Close to the right", run: () => closeToRight(path) },

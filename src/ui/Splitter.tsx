@@ -20,6 +20,24 @@ export interface SplitterProps {
   label?: string;
 }
 
+/** How far one arrow-key press moves a divider. */
+export const KEY_STEP = 24;
+
+/**
+ * The drag an arrow key stands for, or null for other keys. Left and Up are
+ * negative, as a pointer drag in that direction would be.
+ */
+export function keyDelta(direction: SplitterProps["direction"], key: string): number | null {
+  if (direction === "vertical") {
+    if (key === "ArrowLeft") return -KEY_STEP;
+    if (key === "ArrowRight") return KEY_STEP;
+  } else {
+    if (key === "ArrowUp") return -KEY_STEP;
+    if (key === "ArrowDown") return KEY_STEP;
+  }
+  return null;
+}
+
 export const RESIZING_CLASS = "is-resizing";
 
 export default function Splitter(props: SplitterProps) {
@@ -81,7 +99,22 @@ export default function Splitter(props: SplitterProps) {
       role="separator"
       aria-orientation={props.direction}
       aria-label={props.label ?? "Resize"}
-      title={props.onReset ? "Drag to resize · double-click to reset" : "Drag to resize"}
+      title={
+        props.onReset
+          ? "Drag to resize, or focus it and use the arrow keys · double-click or Enter to reset"
+          : "Drag to resize, or focus it and use the arrow keys"
+      }
+      tabIndex={0}
+      onKeyDown={(e) => {
+        const delta = keyDelta(props.direction, e.key);
+        if (delta !== null) {
+          e.preventDefault();
+          props.onDrag(delta);
+        } else if (e.key === "Enter" && props.onReset) {
+          e.preventDefault();
+          props.onReset();
+        }
+      }}
       onPointerDown={onPointerDown}
       onDblClick={() => props.onReset?.()}
     />

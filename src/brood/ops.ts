@@ -16,6 +16,7 @@ import {
   makeDir,
   removePath,
   renamePath,
+  trashPath,
 } from "../ipc";
 import { expandDirectory, loadDirectory } from "./store";
 
@@ -115,9 +116,24 @@ export async function commitEdit(name: string): Promise<void> {
   }
 }
 
+/** What is asked before something goes to the Trash. */
+export function trashPrompt(path: string, isDir: boolean, unsaved: readonly string[]): string {
+  const name = baseName(path);
+  const what = isDir ? `the folder ${name} and everything inside it` : name;
+  const lost = hasUnsaved(path, unsaved)
+    ? " Changes you have not saved will be lost; the Trash will hold the last saved version."
+    : "";
+  return `Move ${what} to the Trash? You can get it back from there.${lost}`;
+}
+
+function hasUnsaved(path: string, unsaved: readonly string[]): boolean {
+  return unsaved.some((p) => p === path || p.startsWith(`${path}/`) || p.startsWith(`${path}\\`));
+}
+
 /**
- * What the delete prompt says. Deleting here does not go through the Trash,
- * and a beginner has no reason to guess that, so it is spelled out.
+ * What the permanent-delete prompt says, for when the Trash cannot be used.
+ * A beginner has no reason to guess that this skips the Trash, so it is
+ * spelled out.
  */
 export function deletePrompt(path: string, isDir: boolean, unsaved: readonly string[]): string {
   const name = baseName(path);
@@ -130,13 +146,26 @@ export function deletePrompt(path: string, isDir: boolean, unsaved: readonly str
 }
 
 export async function deleteEntry(path: string, isDir: boolean): Promise<void> {
-  const ok = await confirm(deletePrompt(path, isDir, [...dirtyPaths()]), {
-    yes: "Delete",
+  const unsaved = [...dirtyPaths()];
+  const toTrash = await confirm(trashPrompt(path, isDir, unsaved), {
+    yes: "Move to Trash",
     no: "Keep",
   });
-  if (!ok) return;
+  if (!toTrash) return;
   try {
-    await removePath(path);
+    try {
+      await trashPath(path);
+    } catch (err) {
+      // No usable Trash here. Deleting for good is a different thing to
+      // agree to, so it is asked again, in so many words.
+      const why = err instanceof Error ? err.message : String(err);
+      const forGood = await confirm(
+        `SPAWN could not move ${baseName(path)} to the Trash (${why}). ${deletePrompt(path, isDir, unsaved)}`,
+        { yes: "Delete for good", no: "Keep" },
+      );
+      if (!forGood) return;
+      await removePath(path);
+    }
     forgetPath(path);
     await loadDirectory(dirName(path));
   } catch (err) {

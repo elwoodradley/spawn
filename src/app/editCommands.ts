@@ -6,8 +6,9 @@
 import { redo, selectAll, undo } from "@codemirror/commands";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 
+import { selectLine, selectPythonBlock } from "../editor/lineNumbers";
 import { runEditorCommand } from "../editor/view";
-import { DOCX_FIND_EVENT } from "../viewer/DocxView";
+import { DOCX_FIND_EVENT, focusedDocument } from "../viewer/DocxView";
 import { isViewerPath } from "../viewer/docx";
 import { registerCommands, type Command } from "./commands";
 import { activeFilePath } from "./state";
@@ -15,10 +16,26 @@ import { activeFilePath } from "./state";
 // A handout tab (.docx) shows the viewer, but the editor underneath still
 // holds the last code file: Undo there would change a file nobody is looking
 // at, and the next Run would save it.
-const hasEditor = () => {
+const hasCode = () => {
   const path = activeFilePath();
   return path !== null && !isViewerPath(path);
 };
+
+// The same goes for a pinned handout: while the keyboard is in it, Undo,
+// Redo and Select all are about the handout (which cannot be edited), never
+// about the code beside it.
+const hasEditor = () => hasCode() && focusedDocument() === null;
+
+/**
+ * The document Find should search, or null for the code editor: the document
+ * the keyboard is in, else the document tab that is showing.
+ */
+function findTarget(): string | null {
+  const focused = focusedDocument();
+  if (focused !== null) return focused;
+  const active = activeFilePath();
+  return active !== null && isViewerPath(active) ? active : null;
+}
 
 /** Chords CodeMirror binds itself; shown in menus, not registered globally. */
 export const EDITOR_HINTS = {
@@ -35,11 +52,13 @@ const editCommands: Command[] = [
     id: "edit.find",
     title: "Find",
     keys: "Mod-F",
-    enabled: () => hasEditor() || isViewerPath(activeFilePath()),
+    enabled: () => hasCode() || findTarget() !== null,
     run: () => {
-      // A handout tab has its own find box; the editor has CodeMirror's panel.
-      if (isViewerPath(activeFilePath())) {
-        window.dispatchEvent(new CustomEvent(DOCX_FIND_EVENT));
+      // Find follows the keyboard: a document (in a tab or pinned) has its
+      // own find box, the editor has CodeMirror's panel.
+      const path = findTarget();
+      if (path !== null) {
+        window.dispatchEvent(new CustomEvent(DOCX_FIND_EVENT, { detail: { path } }));
         return;
       }
       void runEditorCommand(openSearchPanel);
@@ -57,6 +76,20 @@ const editCommands: Command[] = [
     title: "Select all",
     enabled: hasEditor,
     run: () => void runEditorCommand(selectAll),
+  },
+  {
+    id: "edit.selectLine",
+    title: "Select line",
+    keys: "Mod-L",
+    enabled: hasEditor,
+    run: () => void runEditorCommand(selectLine),
+  },
+  {
+    id: "edit.selectBlock",
+    title: "Select Python block",
+    keys: "Mod-Shift-B",
+    enabled: hasEditor,
+    run: () => void runEditorCommand(selectPythonBlock),
   },
   {
     id: "edit.gotoLine",

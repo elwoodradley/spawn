@@ -25,6 +25,15 @@ import {
   type OutputPlacement,
   type SidebarTab,
 } from "./layout";
+import {
+  HANDOUT_DEFAULT,
+  handoutCollapsed,
+  handoutWidth,
+  pinHandout,
+  pinnedHandout,
+  restoreHandoutWidth,
+  setHandoutCollapsed,
+} from "./handout";
 import { activeFilePath, brood, openBrood, openFile, tabs } from "./state";
 
 const KEY = "clutch";
@@ -43,6 +52,10 @@ export interface Clutch {
   outputVisible: boolean;
   /** Which sidebar tab was showing: the brood tree or the pool's variables. */
   sidebarTab: SidebarTab;
+  /** The Word document pinned beside the code, if any, and its pane. */
+  handout: string | null;
+  handoutWidth: number;
+  handoutCollapsed: boolean;
 }
 
 export const EMPTY_CLUTCH: Clutch = {
@@ -57,6 +70,9 @@ export const EMPTY_CLUTCH: Clutch = {
   sidebarVisible: false,
   outputVisible: true,
   sidebarTab: "brood",
+  handout: null,
+  handoutWidth: HANDOUT_DEFAULT,
+  handoutCollapsed: false,
 };
 
 /** Accept whatever was on disk; anything malformed falls back to defaults. */
@@ -77,6 +93,9 @@ export function normalizeClutch(input: unknown): Clutch {
     sidebarVisible: bool(raw.sidebarVisible, EMPTY_CLUTCH.sidebarVisible),
     outputVisible: bool(raw.outputVisible, true),
     sidebarTab: raw.sidebarTab === "pool" ? "pool" : "brood",
+    handout: str(raw.handout),
+    handoutWidth: num(raw.handoutWidth, EMPTY_CLUTCH.handoutWidth),
+    handoutCollapsed: bool(raw.handoutCollapsed, false),
   };
 }
 
@@ -92,6 +111,9 @@ export function snapshotClutch(): Clutch {
     sidebarVisible: sidebarVisible(),
     outputVisible: outputVisible(),
     sidebarTab: sidebarTab(),
+    handout: pinnedHandout(),
+    handoutWidth: handoutWidth(),
+    handoutCollapsed: handoutCollapsed(),
   };
 }
 
@@ -114,6 +136,14 @@ export async function restoreClutch(): Promise<void> {
   if (clutch.active && (await pathExists(clutch.active))) {
     await openFile(clutch.active);
   }
+  // Last, so the handout leaves the restored tabs and the code tab that was
+  // showing stays in front. A handout that has since been moved or deleted
+  // is simply not pinned again.
+  restoreHandoutWidth(clutch.handoutWidth);
+  if (clutch.handout && (await pathExists(clutch.handout))) {
+    pinHandout(clutch.handout);
+    setHandoutCollapsed(clutch.handoutCollapsed);
+  }
 }
 
 /** Save the clutch whenever any part of it changes. Call once, inside a root. */
@@ -131,6 +161,9 @@ export function autosaveClutch(): void {
         sidebarVisible,
         outputVisible,
         sidebarTab,
+        pinnedHandout,
+        handoutWidth,
+        handoutCollapsed,
       ],
       () => {
         void setSetting(KEY, snapshotClutch());

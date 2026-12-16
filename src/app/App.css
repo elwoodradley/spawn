@@ -28,6 +28,42 @@
 
 /* Code and results. Stacked by default; side by side when the window is
    wide enough (`is-side`, decided in layout.ts). */
+/* The handout, when one is pinned, then the code and its results. */
+.sp-desk {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-handout {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--sp-color-border);
+}
+.sp-handout-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-space-sm);
+  padding: var(--sp-space-md) var(--sp-space-xs);
+  background: var(--sp-color-bg-panel);
+  color: var(--sp-color-fg-muted);
+  border-right: 1px solid var(--sp-color-border);
+}
+.sp-handout-rail:hover:not(:disabled) {
+  background: var(--sp-color-bg-hover);
+  color: var(--sp-color-fg);
+}
+.sp-handout-rail:disabled {
+  cursor: default;
+}
+.sp-handout-rail span {
+  writing-mode: vertical-rl;
+}
+
 .sp-work {
   flex: 1;
   display: flex;

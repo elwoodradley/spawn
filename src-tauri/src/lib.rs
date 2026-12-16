@@ -10,6 +10,7 @@ mod menu;
 mod nav;
 mod pool;
 mod proc;
+mod trash;
 
 use std::sync::Arc;
 
@@ -73,6 +74,7 @@ pub fn run() {
             env::ml::env_probe_ml,
             env::ml::sys_memory,
             desktop::launch_paths,
+            trash::fs_trash,
             desktop::omarchy_colors,
             print_page,
         ])

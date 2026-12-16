@@ -13,6 +13,7 @@ const {
   beginRename,
   cancelEdit,
   deletePrompt,
+  trashPrompt,
   editDraft,
   setEditDraft,
   treeEdit,
@@ -72,5 +73,22 @@ describe("a new file's name", () => {
     expect(undoubleExtension("archive.tar.gz")).toBe("archive.tar.gz");
     expect(undoubleExtension("happy.pypy")).toBe("happy.pypy");
     expect(undoubleExtension("notes")).toBe("notes");
+  });
+});
+
+describe("the move-to-Trash prompt", () => {
+  it("says it can be got back", () => {
+    const text = trashPrompt("/p/hello.py", false, []);
+    expect(text).toBe("Move hello.py to the Trash? You can get it back from there.");
+  });
+
+  it("says a folder takes everything inside it", () => {
+    expect(trashPrompt("/p/data", true, [])).toContain("the folder data and everything inside it");
+  });
+
+  it("is honest that unsaved changes do not go to the Trash", () => {
+    const text = trashPrompt("/p/hello.py", false, ["/p/hello.py"]);
+    expect(text).toContain("not saved");
+    expect(text).toContain("last saved version");
   });
 });

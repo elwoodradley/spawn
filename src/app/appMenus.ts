@@ -2,7 +2,6 @@
  * The menu bar's contents. Built from commands plus live data (recent
  * items, themes), so it is a function the bar calls when it renders.
  */
-import { currentTheme, selectTheme, themes } from "../theme/store";
 import { cmd, separator, type Menu, type MenuEntry } from "../ui/menus";
 import { EDITOR_HINTS } from "./editCommands";
 import { forgetRecent, recentBroods, recentFiles } from "./recent";
@@ -36,24 +35,14 @@ function recentEntries(): MenuEntry[] {
   ];
 }
 
+/**
+ * The Theme submenu. It opens the theme picker (every theme, with a preview
+ * as you move through them) and does not list the themes itself: twenty-odd
+ * entries ran off the bottom of the window, and a menu cannot scroll without
+ * cutting off the level that opens beside it.
+ */
 function themeEntries(): MenuEntry[] {
-  const current = currentTheme().name;
-  const list: MenuEntry[] = themes().map((theme) => ({
-    kind: "action",
-    label: theme.name,
-    checked: theme.name === current,
-    run: () => {
-      selectTheme(theme.name);
-    },
-  }));
-  return [
-    cmd("theme.pick"),
-    separator,
-    ...list,
-    separator,
-    cmd("theme.reload"),
-    cmd("theme.openFolder"),
-  ];
+  return [cmd("theme.pick"), separator, cmd("theme.reload"), cmd("theme.openFolder")];
 }
 
 export function appMenus(): Menu[] {
@@ -90,6 +79,8 @@ export function appMenus(): Menu[] {
         cmd("edit.replace"),
         cmd("brood.findInFiles", { label: "Find in files…" }),
         cmd("edit.selectAll", { hint: EDITOR_HINTS.selectAll }),
+        cmd("edit.selectLine"),
+        cmd("edit.selectBlock"),
         separator,
         cmd("edit.gotoLine", { label: "Go to line…", hint: EDITOR_HINTS.gotoLine }),
         separator,

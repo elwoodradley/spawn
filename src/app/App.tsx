@@ -45,6 +45,19 @@ import StatusBar from "../ui/StatusBar";
 import TopBar from "../ui/TopBar";
 import ToastHost from "../ui/Toast";
 import { PRINT_HOST_ID, registerAppCommands } from "./appCommands";
+import {
+  clampHandout,
+  HANDOUT_DEFAULT,
+  handoutCollapsed,
+  handoutFits,
+  handoutWidth,
+  installHandout,
+  pinnedHandout,
+  setHandoutCollapsed,
+  setHandoutWidth,
+} from "./handout";
+import { registerHandoutCommands } from "./handoutCommands";
+import OutsideBanner from "./OutsideBanner";
 import { appMenus } from "./appMenus";
 import { autosaveClutch, restoreClutch } from "./clutch";
 import { runCommand } from "./commands";
@@ -89,10 +102,25 @@ export default function App() {
   const [ready, setReady] = createSignal(false);
   let main: HTMLDivElement | undefined;
   let work: HTMLDivElement | undefined;
+  let center: HTMLDivElement | undefined;
+  // The room the handout and the code share. Followed live, because the
+  // handout must give way when the window (or a tiling manager) shrinks it.
+  const [centerWidth, setCenterWidth] = createSignal(globalThis.innerWidth || 1280);
+  onMount(() => {
+    if (!center || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width) setCenterWidth(width);
+    });
+    observer.observe(center);
+    onCleanup(() => observer.disconnect());
+  });
 
   registerAppCommands();
   onCleanup(registerEditCommands());
   onCleanup(registerViewCommands());
+  onCleanup(registerHandoutCommands());
+  installHandout();
   onCleanup(registerPoolCommands());
   onCleanup(installLivePool());
   onCleanup(installLanguageServer());
@@ -201,94 +229,142 @@ export default function App() {
             </div>
           </Show>
         </Show>
-        <div class="sp-center">
-          <Show when={brood() || activeFilePath()} fallback={<Welcome />}>
-            <div
-              class="sp-work"
-              classList={{ "is-side": outputSide() === "right" }}
-              ref={(el) => (work = el)}
-            >
-              <div class="sp-work__code">
-                <div class="sp-editor-area sp-no-print" hidden={isViewerPath(activeFilePath())}>
-                  <MissingBanner />
-                  <Editor />
-                </div>
-                {/* Keyed: the viewer gets a plain path, so its cleanup (which saves the
+        <div class="sp-center" ref={(el) => (center = el)}>
+          <Show when={brood() || activeFilePath() || pinnedHandout()} fallback={<Welcome />}>
+            <div class="sp-desk">
+              {/* The pinned handout: one Word document kept beside the code.
+                Keyed by path only, so switching code tabs, running and
+                checking leave it mounted, with its scroll, search and zoom. */}
+              <Show when={pinnedHandout()} keyed>
+                {(path) => (
+                  <Show
+                    when={!handoutCollapsed() && handoutFits(centerWidth())}
+                    fallback={
+                      <button
+                        class="sp-handout-rail sp-chrome sp-no-print"
+                        title={
+                          handoutFits(centerWidth())
+                            ? `Show the handout (${baseName(path)})`
+                            : "Make the window wider to show the handout beside your code"
+                        }
+                        disabled={!handoutFits(centerWidth())}
+                        onClick={() => setHandoutCollapsed(false)}
+                      >
+                        <Icon name="chevron-right" size={14} />
+                        <span>Handout</span>
+                      </button>
+                    }
+                  >
+                    <aside
+                      class="sp-handout sp-chrome"
+                      style={{ width: `${clampHandout(handoutWidth(), centerWidth())}px` }}
+                    >
+                      <DocxView path={path} pinned />
+                    </aside>
+                    <div class="sp-chrome sp-no-print">
+                      <Splitter
+                        direction="vertical"
+                        label="Resize the handout"
+                        onDrag={(delta) =>
+                          setHandoutWidth(
+                            clampHandout(handoutWidth(), centerWidth()) + delta,
+                            centerWidth(),
+                          )
+                        }
+                        onReset={() => setHandoutWidth(HANDOUT_DEFAULT, centerWidth())}
+                      />
+                    </div>
+                  </Show>
+                )}
+              </Show>
+              <div
+                class="sp-work"
+                classList={{ "is-side": outputSide() === "right" }}
+                ref={(el) => (work = el)}
+              >
+                <div class="sp-work__code">
+                  <div class="sp-editor-area sp-no-print" hidden={isViewerPath(activeFilePath())}>
+                    <OutsideBanner />
+                    <MissingBanner />
+                    <Editor />
+                  </div>
+                  {/* Keyed: the viewer gets a plain path, so its cleanup (which saves the
                 scroll position under that path) can still read it after the
                 active tab has moved to a code file. Unkeyed, that read threw
                 "stale value from <Show>" and the tab switch never happened. */}
-                <Show when={isViewerPath(activeFilePath()) ? activeFilePath() : null} keyed>
-                  {(path) => (
-                    <div class="sp-editor-area sp-chrome">
-                      <DocxView path={path} />
-                    </div>
-                  )}
-                </Show>
-              </div>
-              <Show
-                when={outputVisible()}
-                fallback={
-                  <button
-                    class="sp-results-rail sp-chrome sp-no-print"
-                    title={`Show the results (${chordLabel("Mod-J")})`}
-                    onClick={() => setOutputVisible(true)}
-                  >
-                    <Icon
-                      name={outputSide() === "right" ? "chevron-left" : "chevron-up"}
-                      size={14}
-                    />
-                    <span>Results</span>
-                  </button>
-                }
-              >
-                {/* Results sit beside the code in a wide window and under it
-                    in a narrow one; each arrangement keeps its own size. */}
+                  <Show when={isViewerPath(activeFilePath()) ? activeFilePath() : null} keyed>
+                    {(path) => (
+                      <div class="sp-editor-area sp-chrome">
+                        <DocxView path={path} />
+                      </div>
+                    )}
+                  </Show>
+                </div>
                 <Show
-                  when={outputSide() === "right"}
+                  when={outputVisible()}
                   fallback={
-                    <>
-                      <div class="sp-chrome sp-no-print">
-                        <Splitter
-                          direction="horizontal"
-                          label="Resize the results"
-                          onDrag={(delta) =>
-                            setOutputHeight(
-                              clampOutput(
-                                outputHeight() - delta,
-                                (main?.clientHeight ?? 800) * 0.8,
-                              ),
-                            )
-                          }
-                          onReset={() => setOutputHeight(OUTPUT_DEFAULT)}
-                        />
-                      </div>
-                      <div
-                        class="sp-output-area sp-chrome sp-no-print"
-                        style={{ height: `${outputHeight()}px` }}
-                      >
-                        <OutputPanel />
-                      </div>
-                    </>
+                    <button
+                      class="sp-results-rail sp-chrome sp-no-print"
+                      title={`Show the results (${chordLabel("Mod-J")})`}
+                      onClick={() => setOutputVisible(true)}
+                    >
+                      <Icon
+                        name={outputSide() === "right" ? "chevron-left" : "chevron-up"}
+                        size={14}
+                      />
+                      <span>Results</span>
+                    </button>
                   }
                 >
-                  <div class="sp-chrome sp-no-print">
-                    <Splitter
-                      direction="vertical"
-                      label="Resize the results"
-                      onDrag={(delta) =>
-                        setOutputShare(outputShare() - delta / (work?.clientWidth || 1000))
-                      }
-                      onReset={() => setOutputShare(OUTPUT_SHARE_DEFAULT)}
-                    />
-                  </div>
-                  <div
-                    class="sp-output-area sp-chrome sp-no-print"
-                    style={{ width: `${outputShare() * 100}%` }}
+                  {/* Results sit beside the code in a wide window and under it
+                    in a narrow one; each arrangement keeps its own size. */}
+                  <Show
+                    when={outputSide() === "right"}
+                    fallback={
+                      <>
+                        <div class="sp-chrome sp-no-print">
+                          <Splitter
+                            direction="horizontal"
+                            label="Resize the results"
+                            onDrag={(delta) =>
+                              setOutputHeight(
+                                clampOutput(
+                                  outputHeight() - delta,
+                                  (main?.clientHeight ?? 800) * 0.8,
+                                ),
+                              )
+                            }
+                            onReset={() => setOutputHeight(OUTPUT_DEFAULT)}
+                          />
+                        </div>
+                        <div
+                          class="sp-output-area sp-chrome sp-no-print"
+                          style={{ height: `${outputHeight()}px` }}
+                        >
+                          <OutputPanel />
+                        </div>
+                      </>
+                    }
                   >
-                    <OutputPanel />
-                  </div>
+                    <div class="sp-chrome sp-no-print">
+                      <Splitter
+                        direction="vertical"
+                        label="Resize the results"
+                        onDrag={(delta) =>
+                          setOutputShare(outputShare() - delta / (work?.clientWidth || 1000))
+                        }
+                        onReset={() => setOutputShare(OUTPUT_SHARE_DEFAULT)}
+                      />
+                    </div>
+                    <div
+                      class="sp-output-area sp-chrome sp-no-print"
+                      style={{ width: `${outputShare() * 100}%` }}
+                    >
+                      <OutputPanel />
+                    </div>
+                  </Show>
                 </Show>
-              </Show>
+              </div>
             </div>
           </Show>
         </div>
