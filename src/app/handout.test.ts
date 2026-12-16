@@ -25,6 +25,7 @@ const {
   handoutMax,
   pinHandout,
   pinnedHandout,
+  reopenPinned,
   setRecentTabsSource,
   unpinHandout,
 } = await import("./handout");
@@ -161,5 +162,24 @@ describe("the tab to show after pinning", () => {
 
   it("ignores other documents and closed files", () => {
     expect(codeTabAfterPin(["/a.py", "/r.docx"], ["/r.docx", "/gone.py"], DOC)).toBe("/a.py");
+  });
+});
+
+describe("opening the pinned handout again", () => {
+  it("shows the pane instead of making a second copy in a tab", () => {
+    setActiveFilePath("/p/sudoku.py");
+    pinHandout(DOC, { available: 1600 });
+    // What clicking it in Files does: a tab is added and shown.
+    setTabs([...tabs(), tab(DOC)]);
+    setActiveFilePath(DOC);
+    reopenPinned();
+    expect(tabs().some((t) => t.path === DOC)).toBe(false);
+    expect(activeFilePath()).toBe("/p/sudoku.py");
+    expect(pinnedHandout()).toBe(DOC);
+  });
+
+  it("does nothing when no handout is pinned", () => {
+    reopenPinned();
+    expect(tabs()).toHaveLength(3);
   });
 });

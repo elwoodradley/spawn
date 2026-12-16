@@ -130,7 +130,24 @@ export function clearHandout(): void {
   placementBefore = null;
 }
 
-/** The pin belongs to a project; it does not follow into another one. */
+/**
+ * The pinned document was opened again (from Files, a recent list or a
+ * drop). It is already on screen, so it does not get a second copy in a tab:
+ * the pane is shown and the code stays where it was.
+ */
+export function reopenPinned(): void {
+  const path = pinnedHandout();
+  if (path === null || !tabs().some((t) => t.path === path)) return;
+  const open = tabs()
+    .map((t) => t.path)
+    .filter((p) => p !== path);
+  setTabs(tabs().filter((t) => t.path !== path));
+  if (activeFilePath() === path) setActiveFilePath(codeTabAfterPin(open, recentTabs(), path));
+  setHandoutCollapsed(false);
+}
+
 export function installHandout(): void {
+  // The pin belongs to a project; it does not follow into another one.
   createEffect(on(brood, () => clearHandout(), { defer: true }));
+  createEffect(on(tabs, () => reopenPinned(), { defer: true }));
 }
