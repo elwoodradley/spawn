@@ -525,6 +525,60 @@ def main(python: str) -> int:
         names = {v["name"] for v in request("variables")[-1]["data"]}
         expect("y" in names, "variables survive the interrupts")
 
+    # The state op: when the console started and how many execs have finished.
+    before_state = request("state")[-1]["data"]
+    expect(
+        isinstance(before_state.get("started"), float)
+        and before_state["started"] <= time.time()
+        and time.time() - before_state["started"] < 600
+        and before_state["python"] == ready["python"]
+        and os.path.isabs(before_state["executable"])
+        and os.path.isdir(before_state["cwd"]),
+        "state reports the start time, the Python and the working directory",
+    )
+    request("exec", code="counted = 1", file="t.py", startLine=1, scope="cell")
+    request("exec", code="1/0", file="t.py", startLine=1, scope="cell")
+    after_state = request("state")[-1]["data"]
+    expect(after_state["execCount"] == before_state["execCount"] + 2, "state counts every finished exec, failed ones too")
+    expect(after_state["started"] == before_state["started"], "the start time does not move")
+
+    # clear_variables: the student's names go, Python and its modules stay.
+    setup = (
+        "import json as js, random\n"
+        "random.seed(7)\n"
+        "expected_next = random.Random(7).random()\n"
+        "keep_me = [1, 2, 3]\n"
+        "_private = 5\n"
+        "def helper(): return 1\n"
+        "class Thing: pass\n"
+        "import builtins\n"
+        "builtins._spawn_test_expected = expected_next\n"
+        "rows = [{'a': i} for i in range(300)]\n"
+        "rows"
+    )
+    shown = request("exec", code=setup, file="t.py", startLine=1, scope="cell")[0]["payload"]
+    expect(shown.get("kind") == "table" and rows_of(shown["ref"], 200, 100)["status"] == "ok", "a table shown before the clear pages normally")
+    names = {v["name"] for v in request("variables")[-1]["data"]}
+    expect({"keep_me", "rows"} <= names, "the variables exist before the clear")
+    cleared = request("clear_variables")[-1]["data"]
+    expect(isinstance(cleared, dict) and cleared.get("cleared", 0) >= 7, "clear_variables answers with how many names it removed")
+    expect(request("variables")[-1]["data"] == [], "no variables are left after the clear")
+    ev = request("exec", code="sorted(n for n in dir() if not n.startswith('__'))", file="t.py", startLine=1, scope="cell")
+    expect(ev[0]["payload"]["text"] == "[]", "functions, classes, module names and _private are gone too")
+    ev = request("exec", code="(__name__, __file__)", file="t.py", startLine=1, scope="cell")
+    expect(ev[0]["payload"]["text"] == repr(("__main__", "t.py")), "names that start with two underscores stay")
+    ev = request("exec", code="keep_me", file="t.py", startLine=1, scope="cell")
+    expect(ev[-1]["ok"] is False and ev[0]["payload"]["type"] == "NameError", "a cleared name is a NameError, as in a fresh Python")
+    ev = request("exec", code="import sys, random, builtins\n('json' in sys.modules, random.random() == builtins._spawn_test_expected)", file="t.py", startLine=1, scope="cell")
+    expect(ev[0]["payload"]["text"] == "(True, True)", "imported libraries stay loaded and keep their settings (the random seed was not reset)")
+    page = rows_of(shown["ref"], 200, 100)
+    expect(page["status"] == "gone" and page["rows"] == [] and "cleared" in page["message"], "a table from before the clear says its variable was cleared")
+    ev = request("exec", code="x = 1 + 1\ny = x + 40\n_ = None\nprint('still printing')", file="t.py", startLine=1, scope="cell")
+    expect(ev[-1]["ok"] is True, "the console runs code normally after a clear")
+    tab = show("[{'k': 1}, {'k': 2}]")
+    expect(tab["kind"] == "table" and rows_of(tab["ref"], 0, 2)["status"] == "ok", "tables shown after a clear page normally")
+    expect(request("state")[-1]["data"]["started"] == before_state["started"], "a clear is not a restart: the start time is unchanged")
+
     rid += 1
     conn.sendall((json.dumps({"id": rid, "op": "shutdown"}) + "\n").encode())
     child.wait(timeout=5)

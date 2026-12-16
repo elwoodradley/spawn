@@ -23,8 +23,10 @@ import {
   setPoolStatus,
 } from "./client";
 import { notifyExecFinished } from "./hooks";
+import { CONSOLE_RESTARTED, CONSOLE_STARTED } from "./labels";
 import { clearVariables } from "./variables";
 import type {
+  ConsoleInfo,
   DatasetHealth,
   DisplayPayload,
   ExecRequest,
@@ -68,6 +70,8 @@ const [execGeneration, setExecGeneration] = createSignal(0);
 export { execGeneration };
 const pending = new Map<number, Pending>();
 let readyResolvers: Array<() => void> = [];
+/** True while the console that is starting replaces one the student restarted. */
+let restarting = false;
 
 /** The pool's process id while it runs, so stdin can be routed to it. */
 export function poolProcId(): number | null {
@@ -108,7 +112,10 @@ function onMessage(line: string): void {
   switch (msg.event) {
     case "ready":
       setPoolStatus("idle");
-      output.system(`console ready · Python ${msg.python ?? "?"}`);
+      // Said once, under the label of the first cell: every later cell
+      // builds on what the ones before it left behind.
+      output.system(restarting ? CONSOLE_RESTARTED : CONSOLE_STARTED);
+      restarting = false;
       readyResolvers.forEach((r) => r());
       readyResolvers = [];
       void configure();
@@ -299,6 +306,29 @@ const live: PoolClient = {
     return Array.isArray(data) ? (data as number[]) : [];
   },
 
+  async clearVariables(): Promise<boolean> {
+    if (procId === null) return false;
+    const data = await send("clear_variables", {});
+    if (!data || typeof data !== "object") return false;
+    // Nothing ran, but what the console holds changed: hovers, inline values,
+    // the dataset checks and the hints all follow the variable list.
+    setExecGeneration((g) => g + 1);
+    notifyExecFinished({
+      request: { code: "", file: null, startLine: 1, scope: "expression", cwd: null },
+      result: { exec: -1, ok: true, durationMs: 0 },
+      variables: await live.variables(),
+    });
+    return true;
+  },
+
+  async state(): Promise<ConsoleInfo | null> {
+    if (procId === null) return null;
+    const data = await send("state", {});
+    if (!data || typeof data !== "object" || typeof (data as ConsoleInfo).started !== "number")
+      return null;
+    return data as ConsoleInfo;
+  },
+
   async interrupt(): Promise<void> {
     if (procId === null) return;
     output.system("interrupting the console…");
@@ -307,7 +337,12 @@ const live: PoolClient = {
 
   async restart(): Promise<void> {
     await live.shutdown();
-    await ensureStarted();
+    restarting = true;
+    try {
+      await ensureStarted();
+    } finally {
+      restarting = false;
+    }
   },
 
   async shutdown(): Promise<void> {

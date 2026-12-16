@@ -77,6 +77,27 @@
 .sp-vars__error {
   color: var(--sp-color-croak);
 }
+.sp-vars__summary {
+  margin: var(--sp-space-sm) var(--sp-space-md);
+  padding: var(--sp-space-sm) var(--sp-space-md);
+  border: 1px solid var(--sp-color-border);
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-color-bg-elevated);
+  color: var(--sp-color-fg-muted);
+  font-size: calc(var(--sp-font-size-ui) * 0.9);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sp-vars__summary p {
+  margin: 0 0 var(--sp-space-xs);
+}
+.sp-vars__summary p:first-of-type {
+  color: var(--sp-color-fg);
+}
+.sp-vars__summary-close {
+  float: right;
+  margin-left: var(--sp-space-sm);
+}
 .sp-vars__list {
   flex: 1;
   margin: 0;

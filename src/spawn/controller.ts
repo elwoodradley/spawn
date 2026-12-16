@@ -30,6 +30,7 @@ import {
   type ProcEvent,
   type ProcHandle,
 } from "../ipc";
+import { freshLabel } from "../pool/labels";
 import { currentTheme } from "../theme/store";
 import { FigureStream } from "./figures";
 import { MetricsModel } from "./metrics";
@@ -150,7 +151,8 @@ async function startRun(path: string): Promise<void> {
   metrics.reset();
   // The full command and folder are in the header's tooltip for whoever
   // needs them; the first line of a run only has to say that it started.
-  output.system(`Running ${baseName(path)}`);
+  // It also says what a Run is: a new Python that knows nothing from before.
+  output.beginBlock(freshLabel("Run", baseName(path)), "fresh");
   if (ranSavedVersion) {
     output.system(
       `This run used the last saved version of ${baseName(path)}; your unsaved changes were not run.`,

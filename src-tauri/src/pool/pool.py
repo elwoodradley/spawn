@@ -14,7 +14,9 @@ Other ops: variables, table_rows (a page of a displayed table, with its real
 row labels, optionally sorted across every row), view_as (an array drawn as
 images when the student asks), matrix_cells, dataset_health (a name and
 optionally a target column; handled by pool_health.py next to this file),
-configure, shutdown.
+clear_variables (remove the student's names without restarting Python),
+state (when this console started and how much has run in it), configure,
+shutdown.
 
 Displayed DataFrames and arrays are remembered by weak reference only, so
 `del df` frees them; a page request for one that is gone says so.
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import gc
 import io
 import json
 import math
@@ -158,6 +161,28 @@ class Displays:
         self.session = f"{os.getpid():x}{int(time.time()) & 0xFFFF:x}"
         self.plot_theme: dict | None = None
         self.mpl_configured = False
+        # Refs numbered up to this were dropped by "Clear variables".
+        self.cleared_through = 0
+
+    def forget(self) -> None:
+        """Drop every remembered table, array and matrix, so the objects
+        behind them can be freed. A page request for one of them afterwards
+        is told its variable was cleared."""
+        self.tables.clear()
+        self.table_order.clear()
+        self.arrays.clear()
+        self.matrices.clear()
+        self.cleared_through = self.next_ref
+
+    def lost(self, ref: str, known: bool, what: str) -> dict | None:
+        """Why a remembered table or array cannot be read any more, if it cannot."""
+        problem = lost(ref, self.session, known, what)
+        if problem is not None and problem["status"] == "evicted" and ref_number(ref) <= self.cleared_through:
+            return {
+                "status": "gone",
+                "message": f"This {what} was removed when the Interactive Console's variables were cleared. Run the cell again.",
+            }
+        return problem
 
     # matplotlib -------------------------------------------------------------
 
@@ -450,7 +475,7 @@ class Displays:
         }
         entry = self.tables.get(ref)
         table = entry.get() if entry is not None else None
-        problem = lost(ref, self.session, entry is not None, "table")
+        problem = self.lost(ref, entry is not None, "table")
         if problem is None and table is None:
             problem = gone("table")
         if problem is not None:
@@ -665,7 +690,7 @@ class Displays:
     def view_as(self, ref: str, view: str) -> dict:
         """An array the student asked to see as images."""
         known = self.arrays.get(ref)
-        problem = lost(ref, self.session, known is not None, "array")
+        problem = self.lost(ref, known is not None, "array")
         if problem is not None:
             return problem
         value = known[0]()
@@ -955,6 +980,12 @@ def lost(ref: str, session: str, known: bool, what: str) -> dict | None:
     return None
 
 
+def ref_number(ref: str) -> int:
+    """The counter at the end of a table or array ref; 0 when there is none."""
+    tail = ref.rpartition("-")[2]
+    return int(tail) if tail.isdigit() else 0
+
+
 def gone(what: str) -> dict:
     return {"status": "gone", "message": f"This {what} is no longer in memory; run the cell again."}
 
@@ -1230,6 +1261,8 @@ class Pool:
         self.main_thread = threading.get_ident()
         self.interruptible = False
         self.inspected = None
+        self.started = time.time()
+        self.exec_count = 0
 
     def builtins(self) -> dict:
         """A builtins copy whose __import__ notices matplotlib arriving."""
@@ -1315,6 +1348,7 @@ class Pool:
                 pass
             sys.stdout.flush()
             sys.stderr.flush()
+            self.exec_count += 1
             self.link.send(
                 {
                     "id": req["id"],
@@ -1443,6 +1477,34 @@ class Pool:
             spec.loader.exec_module(health)
             self._health = health
         return health.dataset_health(self.namespace[name], target)
+
+    def clear_variables(self) -> dict:
+        """Remove every name the student's code made, without restarting.
+
+        Everything that does not start with two underscores goes: variables,
+        functions, classes, the names of imported modules, and `_`. The
+        modules themselves stay loaded in `sys.modules`, and whatever was
+        changed inside them (random seeds, plot styles) stays changed; only a
+        restart undoes that, and SPAWN says so before it asks for this.
+        """
+        names = [name for name in self.namespace if not name.startswith("__")]
+        for name in names:
+            del self.namespace[name]
+        self.changed = set()
+        self.inspected = None
+        self.displays.forget()
+        gc.collect()
+        return {"cleared": len(names)}
+
+    def state(self) -> dict:
+        """When this console started and how much has run in it."""
+        return {
+            "started": self.started,
+            "execCount": self.exec_count,
+            "python": sys.version.split()[0],
+            "executable": sys.executable,
+            "cwd": os.getcwd(),
+        }
 
     def variables(self) -> list[dict]:
         out = []
@@ -1575,6 +1637,10 @@ def main() -> None:
                 link.send({"id": rid, "event": "result", "data": cells})
             elif op == "dataset_health":
                 link.send({"id": rid, "event": "result", "data": pool.dataset_health(str(req.get("name", "")), req.get("target"))})
+            elif op == "clear_variables":
+                link.send({"id": rid, "event": "result", "data": pool.clear_variables()})
+            elif op == "state":
+                link.send({"id": rid, "event": "result", "data": pool.state()})
             elif op == "configure":
                 pool.displays.plot_theme = req.get("plot")
                 pool.displays.configure_matplotlib()

@@ -60,9 +60,12 @@
 .sp-editor-surface .cm-line.sp-cell-active {
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sp-color-accent) 45%, transparent);
 }
-.sp-editor-surface .sp-cell-spawn {
+.sp-editor-surface .sp-cell-run {
   float: right;
   margin-left: var(--sp-space-md);
+}
+.sp-editor-surface .sp-cell-spawn,
+.sp-editor-surface .sp-cell-more {
   padding: 0 var(--sp-space-sm);
   font-family: var(--sp-font-ui);
   font-size: calc(var(--sp-font-size-ui) * 0.85);
@@ -74,9 +77,22 @@
     opacity 120ms ease,
     background-color 120ms ease;
 }
-.sp-editor-surface .sp-cell-spawn:hover {
+.sp-editor-surface .sp-cell-spawn:hover,
+.sp-editor-surface .sp-cell-more:hover {
   opacity: 1;
   background: color-mix(in srgb, var(--sp-color-accent) 18%, transparent);
+}
+/* What the cell's last run left: an error, code edited since, or a run that
+   came before the cell above was last run (the quietest of the three). */
+.sp-editor-surface .sp-cell-run.is-failed .sp-cell-spawn {
+  color: var(--sp-color-croak);
+}
+.sp-editor-surface .sp-cell-run.is-edited .sp-cell-spawn {
+  color: var(--sp-color-warning);
+}
+.sp-editor-surface .sp-cell-run.is-outOfOrder .sp-cell-spawn,
+.sp-editor-surface .sp-cell-run.is-running .sp-cell-spawn {
+  color: var(--sp-color-fg-muted);
 }
 .sp-editor-surface .sp-cell-gutter {
   width: calc(var(--sp-space-md) * 3);

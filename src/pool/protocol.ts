@@ -260,6 +260,20 @@ export interface VariableInfo {
   device?: string | null;
 }
 
+/** What the console says about itself (the `state` op). */
+export interface ConsoleInfo {
+  /** When the Python process started, in seconds since the epoch. */
+  started: number;
+  /** Pieces of code it has finished running, failed ones included. */
+  execCount: number;
+  /** The Python version, e.g. `3.12.4`. */
+  python: string;
+  /** The full path of the interpreter. */
+  executable: string;
+  /** Its working folder now. */
+  cwd: string;
+}
+
 export type PoolStatus = "cold" | "starting" | "idle" | "busy" | "croaked";
 
 /**
@@ -284,6 +298,13 @@ export interface PoolClient {
   viewAs(ref: string, view: "images"): Promise<ViewReply>;
   /** Sample indices that landed in one confusion-matrix cell (true row, predicted col). */
   matrixCells(ref: string, row: number, col: number): Promise<number[]>;
+  /**
+   * Remove the student's names without restarting Python. Imported libraries
+   * stay loaded. False when there is no console or it did not answer.
+   */
+  clearVariables(): Promise<boolean>;
+  /** What the console says about itself; null when it is not running. */
+  state(): Promise<ConsoleInfo | null>;
   interrupt(): Promise<void>;
   restart(): Promise<void>;
   shutdown(): Promise<void>;

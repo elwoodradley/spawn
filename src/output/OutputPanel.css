@@ -132,6 +132,19 @@
   font-style: italic;
 }
 
+/* A block from the Interactive Console whose code has been edited since it
+   ran. The label line says so in words; the rest of the block steps back. */
+.sp-output__line[data-edited] {
+  color: var(--sp-color-fg-muted);
+}
+.sp-output__line.is-pool[data-edited]::before {
+  content: attr(data-edited);
+  display: block;
+  font-family: var(--sp-font-ui);
+  font-size: calc(var(--sp-font-size-ui) * 0.85);
+  font-style: italic;
+}
+
 .sp-output__link {
   color: inherit;
   font: inherit;

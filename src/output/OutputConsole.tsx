@@ -6,7 +6,14 @@
 import { createEffect, createMemo, on, onCleanup, onMount, Show } from "solid-js";
 
 import { settings } from "../app/settings";
+import {
+  CONSOLE_REMEMBERS_ABOUT,
+  EDITED_ABOUT,
+  EDITED_NOTE,
+  FRESH_PYTHON_ABOUT,
+} from "../pool/labels";
 import { output, spawnStatus } from "../spawn/controller";
+import type { OutputLine } from "../spawn/output";
 import Character from "../ui/Character";
 import Icon from "../ui/Icon";
 import OutputLines from "./OutputLines";
@@ -25,6 +32,38 @@ import {
   showTimestamps,
   wrapLines,
 } from "./view";
+
+/** The tooltip of a row: what its label means, and that its code has changed. */
+export function rowTitle(line: Pick<OutputLine, "label" | "edited">): string | null {
+  const about =
+    line.label === "fresh"
+      ? FRESH_PYTHON_ABOUT
+      : line.label === "console"
+        ? CONSOLE_REMEMBERS_ABOUT
+        : null;
+  if (line.edited !== true) return about;
+  return about ? `${EDITED_ABOUT}\n${about}` : EDITED_ABOUT;
+}
+
+/**
+ * Put what the rows cannot say for themselves onto them: a label line's
+ * tooltip, and the mark on every row of a block whose code has been edited
+ * since it ran (drawn muted by the stylesheet; a table or chart shows the
+ * note above itself). The rows are drawn by `OutputLines`, which knows
+ * streams and tones only, so this is set on the finished rows.
+ */
+function markRows(scroller: HTMLElement, lines: readonly OutputLine[]): void {
+  const marked = new Map<number, OutputLine>();
+  for (const line of lines) if (line.label || line.edited) marked.set(line.id, line);
+  for (const row of scroller.querySelectorAll<HTMLElement>("[data-line-id]")) {
+    const line = marked.get(Number(row.dataset.lineId));
+    const title = line ? rowTitle(line) : null;
+    if (title) row.title = title;
+    else row.removeAttribute("title");
+    if (line?.edited) row.dataset.edited = EDITED_NOTE;
+    else delete row.dataset.edited;
+  }
+}
 
 export default function OutputConsole() {
   let scroller: HTMLDivElement | undefined;
@@ -103,6 +142,14 @@ export default function OutputConsole() {
     }),
   );
   createEffect(on(findQuery, () => (cursor = -1)));
+
+  // Rows are made anew when a label appears, a block's mark changes, or the
+  // find filter hides and shows them; none of that happens per printed line.
+  createEffect(
+    on([output.marks, findQuery, filterOnly, findOpen], () => {
+      if (scroller) markRows(scroller, output.lines);
+    }),
+  );
 
   onCleanup(() => output.flush());
 

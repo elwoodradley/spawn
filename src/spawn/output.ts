@@ -15,6 +15,7 @@
 import { createSignal, type Accessor } from "solid-js";
 import { createStore, produce, type SetStoreFunction } from "solid-js/store";
 
+import { withEditedNote } from "../pool/labels";
 import type { DisplayPayload } from "../pool/protocol";
 import { isUserFrame } from "../errors/frames";
 import { isCroakContinuation, isCroakEnd, isCroakStart, parseFrameLine } from "./croak";
@@ -39,7 +40,16 @@ export interface OutputLine {
   exec?: number;
   /** How a note from SPAWN reads: a run that finished, was stopped, failed. */
   tone?: Tone;
+  /** The labelled block of results this line belongs to (see `beginBlock`). */
+  block?: number;
+  /** Set on the line that labels a block: where its results came from. */
+  label?: BlockKind;
+  /** The code that produced this line's block has been edited since it ran. */
+  edited?: boolean;
 }
+
+/** A new Python process, or the Interactive Console with its variables. */
+export type BlockKind = "fresh" | "console";
 
 export type Tone = "ok" | "warn" | "error";
 
@@ -76,6 +86,8 @@ interface Pending {
   tone?: Tone;
   rich?: DisplayPayload;
   exec?: number;
+  block?: number;
+  label?: BlockKind;
 }
 
 interface OpenLine {
@@ -122,6 +134,16 @@ export class OutputModel {
   private readonly setPromptLine: (id: number | null) => void;
   private readonly promptDelay?: (confirm: () => void) => () => void;
   private cancelPrompt: (() => void) | null = null;
+  /** The block that output arriving now belongs to; 0 before the first label. */
+  private block = 0;
+  private nextBlock = 1;
+  /** The block of the item being written during a flush. */
+  private writing = 0;
+  private readonly editedBlocks = new Set<number>();
+  /** Bumped when a label line appears or a block's edited mark changes. Reactive. */
+  readonly marks: Accessor<number>;
+  private readonly setMarks: (n: number) => void;
+  private marksChanged = false;
 
   constructor(options: OutputModelOptions = {}) {
     const [lines, setLines] = createStore<OutputLine[]>([]);
@@ -131,6 +153,9 @@ export class OutputModel {
     const [promptLine, setPromptLine] = createSignal<number | null>(null);
     this.promptLine = promptLine;
     this.setPromptLine = setPromptLine;
+    const [marks, setMarks] = createSignal(0);
+    this.marks = marks;
+    this.setMarks = setMarks;
     this.lines = lines;
     this.setLines = setLines;
     this.maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
@@ -139,7 +164,7 @@ export class OutputModel {
   }
 
   /** Queue text for a stream. Applied on the next `flush`. */
-  append(stream: Stream, text: string, tone?: Tone): void {
+  append(stream: Stream, text: string, tone?: Tone, label?: BlockKind): void {
     // Hold back an escape sequence split across two reads, so `\x1b[3` +
     // `2m` is stripped whole instead of showing `[32m` in the output.
     let whole = (this.escTail[stream] ?? "") + text;
@@ -150,7 +175,7 @@ export class OutputModel {
       whole = whole.slice(0, tail.index);
     }
     if (whole.length === 0) return;
-    this.pending.push({ stream, text: whole, tone });
+    this.pending.push({ stream, text: whole, tone, block: this.block, label });
     if (!this.scheduled) {
       this.scheduled = true;
       this.schedule(() => this.flush());
@@ -173,12 +198,55 @@ export class OutputModel {
   }
 
   /**
+   * Start a block of results with the line that says where they came from.
+   * Everything written until the next label belongs to the block, so the
+   * whole block can later be marked as coming from code that has changed.
+   * Returns the block's number.
+   */
+  beginBlock(label: string, kind: BlockKind): number {
+    this.block = this.nextBlock++;
+    this.append("system", `${label}\n`, undefined, kind);
+    return this.block;
+  }
+
+  /**
+   * Say (or stop saying) that a console block's code has been edited since
+   * it ran: the label gains the note and the block's lines are flagged so
+   * the panel can draw them muted. A block from Run is never marked.
+   */
+  setBlockEdited(block: number, edited: boolean): void {
+    if (this.editedBlocks.has(block) === edited) return;
+    this.flush();
+    if (edited) this.editedBlocks.add(block);
+    else this.editedBlocks.delete(block);
+    this.setLines(
+      produce((lines) => {
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const line = lines[i];
+          if (!line || line.block === undefined) continue;
+          if (line.block < block) break;
+          if (line.block !== block) continue;
+          line.edited = edited;
+          if (line.label === "console") line.text = withEditedNote(line.text, edited);
+        }
+      }),
+    );
+    this.setMarks(this.marks() + 1);
+  }
+
+  /**
    * A rich block from the pool. Queued like text so it lands in order with
    * the prints around it; it closes every open line first so it sits on a
    * row of its own.
    */
   appendRich(payload: DisplayPayload, exec: number): void {
-    this.pending.push({ stream: "pool", text: richSummary(payload), rich: payload, exec });
+    this.pending.push({
+      stream: "pool",
+      text: richSummary(payload),
+      rich: payload,
+      exec,
+      block: this.block,
+    });
     if (!this.scheduled) {
       this.scheduled = true;
       this.schedule(() => this.flush());
@@ -191,6 +259,8 @@ export class OutputModel {
     this.open = {};
     this.escTail = {};
     this.inCroak = false;
+    this.block = 0;
+    this.editedBlocks.clear();
     this.setLines([]);
     this.setDropped(0);
     this.cancelPrompt?.();
@@ -215,10 +285,16 @@ export class OutputModel {
     this.setLines(
       produce((lines) => {
         for (const item of batch) {
+          this.writing = item.block ?? 0;
           if (item.rich) this.writeRich(lines, item);
           else {
             const from = lines.length;
             this.write(lines, item.stream, stripAnsi(item.text));
+            const first = lines[from];
+            if (item.label && first) {
+              first.label = item.label;
+              this.marksChanged = true;
+            }
             for (let i = from; item.tone && i < lines.length; i++) {
               const line = lines[i];
               if (line) line.tone = item.tone;
@@ -233,6 +309,10 @@ export class OutputModel {
         );
       }),
     );
+    if (this.marksChanged) {
+      this.marksChanged = false;
+      this.setMarks(this.marks() + 1);
+    }
     this.settle();
   }
 
@@ -337,14 +417,23 @@ export class OutputModel {
       at: Date.now(),
       rich: item.rich,
       exec: item.exec,
+      ...this.blockFields(),
     });
+  }
+
+  /** What a line being written now carries about its block. */
+  private blockFields(): Pick<OutputLine, "block" | "edited"> {
+    if (this.writing === 0) return {};
+    if (!this.editedBlocks.has(this.writing)) return { block: this.writing };
+    this.marksChanged = true;
+    return { block: this.writing, edited: true };
   }
 
   private ensureOpen(lines: OutputLine[], stream: Stream): OpenLine {
     let open = this.open[stream];
     if (!open) {
       open = { id: this.nextId++, col: 0 };
-      lines.push({ id: open.id, stream, text: "", at: Date.now() });
+      lines.push({ id: open.id, stream, text: "", at: Date.now(), ...this.blockFields() });
       this.open[stream] = open;
     }
     return open;
