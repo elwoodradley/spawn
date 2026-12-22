@@ -6,15 +6,23 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
-export async function pickFile(defaultPath?: string): Promise<string | null> {
+export async function pickFile(
+  defaultPath?: string,
+  kind: "document" | "interpreter" = "document",
+): Promise<string | null> {
   const picked = await open({
     directory: false,
     multiple: false,
     defaultPath,
-    filters: [
-      { name: "Python and Word handouts", extensions: ["py", "pyw", "pyi", "docx"] },
-      { name: "All files", extensions: ["*"] },
-    ],
+    // macOS combines filters, so even "All files" can exclude datasets.
+    // Python executables often have no extension on Unix.
+    filters:
+      kind === "interpreter" || /mac/i.test(navigator.platform)
+        ? undefined
+        : [
+            { name: "Python and Word handouts", extensions: ["py", "pyw", "pyi", "docx"] },
+            { name: "All files", extensions: ["*"] },
+          ],
   });
   return typeof picked === "string" ? picked : null;
 }

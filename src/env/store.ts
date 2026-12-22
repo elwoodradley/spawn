@@ -149,7 +149,7 @@ export async function runnableInterpreter(): Promise<{
 
 /** Let the user point at any interpreter, e.g. a venv outside the brood. */
 export async function browseInterpreter(): Promise<void> {
-  const picked = await pickFile();
+  const picked = await pickFile(undefined, "interpreter");
   if (!picked) return;
   if (!candidates().some((c) => c.path === picked)) {
     setCandidates([...candidates(), { path: picked, source: "custom" }]);
