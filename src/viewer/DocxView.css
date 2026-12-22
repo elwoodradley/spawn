@@ -240,3 +240,13 @@
   color: var(--sp-color-fg);
   outline: 1px solid currentColor;
 }
+
+.sp-docx__body .sp-hl-labelled::before {
+  content: "[" attr(data-highlight) "] ";
+  font-family: var(--sp-font-ui);
+  font-weight: bold;
+  margin-inline-start: var(--sp-space-xs);
+}
+.sp-docx__body .sp-docx-highlight mark.sp-docx-match:not(.is-current) {
+  outline: 1px dotted currentColor;
+}

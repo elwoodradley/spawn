@@ -4,10 +4,38 @@ const MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const MISSING = "[See equation in original Word document]";
 
+function hasMeaningfulStyle(run: Element): boolean {
+  for (const properties of run.children) {
+    if (properties.localName !== "rPr") continue;
+    for (const prop of properties.children) {
+      const value = prop.getAttributeNS(prop.namespaceURI, "val");
+      if (prop.namespaceURI === MATH) {
+        if (prop.localName === "sty" && (value === "b" || value === "bi")) return true;
+        if (prop.localName === "scr" && value !== "roman") return true;
+      }
+      if (
+        prop.namespaceURI === WORD &&
+        ["b", "strike", "dstrike"].includes(prop.localName) &&
+        !["false", "0", "off"].includes(value?.toLowerCase() ?? "")
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+function insideParagraph(node: Element): boolean {
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+    if (parent.namespaceURI === WORD && parent.localName === "p") return true;
+  }
+  return false;
+}
+
 // Linearise only structures whose grouping we can preserve. Flattening an
 // unfamiliar operator to its text nodes could silently change the answer.
 function expression(node: Element, depth = 0): string | null {
   if (depth > 48 || node.namespaceURI !== MATH) return null;
+  if (node.localName === "r" && hasMeaningfulStyle(node)) return null;
   const children = Array.from(node.children).filter(
     (c) =>
       !(c.namespaceURI === MATH && c.localName.endsWith("Pr")) &&
@@ -23,8 +51,6 @@ function expression(node: Element, depth = 0): string | null {
   switch (node.localName) {
     case "t":
       return node.textContent ?? "";
-    case "oMathPara":
-      return pieces.join("   ");
     case "oMath":
     case "r":
     case "e":
@@ -74,13 +100,22 @@ export async function prepareEquations(bytes: ArrayBuffer) {
   if (!nodes.length) return { bytes, missing: false };
   let missing = false;
   for (const node of nodes) {
-    const value = expression(node)?.trim();
-    if (!value) missing = true;
-    const text = doc.createElementNS(WORD, "w:t");
-    text.textContent = value || MISSING;
+    const lines =
+      node.localName === "oMathPara"
+        ? Array.from(node.children).filter((c) => c.localName !== "oMathParaPr")
+        : [node];
     const run = doc.createElementNS(WORD, "w:r");
-    run.append(text);
-    if (node.parentElement?.localName === "p") node.replaceWith(run);
+    for (const line of lines) {
+      const value = expression(line)?.trim();
+      if (value === "") continue;
+      if (value === undefined) missing = true;
+      if (run.hasChildNodes()) run.append(doc.createElementNS(WORD, "w:br"));
+      const text = doc.createElementNS(WORD, "w:t");
+      text.textContent = value ?? MISSING;
+      run.append(text);
+    }
+    if (!run.hasChildNodes()) node.remove();
+    else if (insideParagraph(node)) node.replaceWith(run);
     else {
       const paragraph = doc.createElementNS(WORD, "w:p");
       paragraph.append(run);

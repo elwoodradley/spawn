@@ -860,14 +860,17 @@ Click a `.docx` in Files and it opens as a read-only tab in SPAWN's type
 and colours: headings, lists, tables, images, emphasis and code-styled
 paragraphs. Text is selectable, so pseudocode copies straight into your
 file. Word highlights use a double underline and the current theme's accent.
-All highlight colours share that style. Check the original if colour carries
-meaning. Find keeps the instructor's emphasis when you clear a search.
+When several highlight colours appear, labels such as [green] and [red]
+identify the original colours. The labels stay out of copied text. Find
+outlines matches inside a highlight and keeps the original emphasis.
 
 Simple Word equations in the main document appear as text. For example,
 `(x)^(2)` means x squared. SPAWN also handles subscripts, square roots and
-fractions. For unsupported equation structures, a note in the text points
-to the original document. Check the original for exact layout or complex
-notation. Links in a handout do not open. SPAWN never changes the Word file.
+fractions. Each line of a display equation stays separate. Word's structured
+brackets (as in (x+1)²), functions (such as log x), sums and some special
+letter styles can change meaning when flattened. For those equations you
+will see a note pointing to the original document. Check the original for
+exact layout, footnotes and complex notation. Links in a handout do not open. SPAWN never changes the Word file.
 
 The bar at the top of a document has:
 
@@ -892,7 +895,8 @@ Pinning keeps it on the left of the code while you work.
   prefers the Python file you used last, then another text file.
   With no text file open, the editor
   offers **New file** and **Open a file**. One handout can be pinned at a
-  time; pinning another puts the first back in a tab.
+  time; pinning another puts the first back in a tab. Opening a pinned
+  document again reveals it without changing the file you are editing.
 - **What happens to the results.** If the window is too narrow for the
   handout, the code and the results side by side, the results move below
   the code. Unpinning moves them back, unless you moved them yourself in

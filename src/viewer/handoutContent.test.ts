@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import type mammoth from "mammoth";
 import JSZip from "jszip";
 import { expect, it, vi } from "vitest";
@@ -82,4 +83,90 @@ it("does not turn a no-bar stack into division", async () => {
     `<m:oMath><m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num>${run("n")}</m:num><m:den>${run("k")}</m:den></m:f></m:oMath>`,
   );
   expect(html).toContain("See equation in original Word document");
+});
+
+it.each([
+  '<m:sty m:val="b"/>',
+  '<m:sty m:val="bi"/>',
+  '<m:scr m:val="double-struck"/>',
+  "<w:b/>",
+  "<w:strike/>",
+  "<w:dstrike/>",
+])("flags meaning-bearing math formatting %s", async (prop) => {
+  const prefix = prop.slice(1, 2);
+  const { html, warnings } = await convert(
+    `<m:oMath>${run("x")}<m:r><${prefix}:rPr>${prop}</${prefix}:rPr><m:t>+5</m:t></m:r></m:oMath>`,
+  );
+  expect(html).toContain("See equation in original");
+  expect(warnings.length).toBeGreaterThan(0);
+});
+it("allows ordinary math italic and disabled strike", async () => {
+  const { html } = await convert(
+    '<m:oMath><m:r><m:rPr><m:sty m:val="i"/></m:rPr><w:rPr><w:strike w:val="off"/></w:rPr><m:t>x</m:t></m:r></m:oMath>',
+  );
+  expect(html).toBe("<p>x</p>");
+});
+it("separates display lines and skips empty equations", async () => {
+  const { html, warnings } = await convert(
+    `<m:oMathPara><m:oMath>${run("a=b")}</m:oMath><m:oMath/><m:oMath>${run("c=d")}</m:oMath></m:oMathPara>`,
+  );
+  expect(html).toMatch(/a=b<br\s*\/?>c=d/);
+  expect(warnings).toEqual([]);
+});
+it("keeps tracked insertions inline and deletions hidden", async () => {
+  const { html } = await convert(
+    `<w:r><w:t>Tracked </w:t></w:r><w:ins><m:oMath>${run("x+42")}</m:oMath></w:ins><w:del><m:oMath>${run("old")}</m:oMath></w:del><w:r><w:t> after.</w:t></w:r>`,
+  );
+  expect(html).toBe("<p>Tracked x+42 after.</p>");
+});
+it("identifies adjacent highlight colours without changing the copied text", async () => {
+  const highlight = (color: string, t: string) =>
+    `<w:r><w:rPr><w:highlight w:val="${color}"/></w:rPr><w:t>${t}</w:t></w:r>`;
+  const { html, multipleHighlights } = await convert(
+    highlight("green", "use a loop") + highlight("red", "use import"),
+  );
+  const root = document.createElement("article");
+  root.innerHTML = html;
+  expect(
+    [...root.querySelectorAll(".sp-docx-highlight")].map((h) => h.getAttribute("data-highlight")),
+  ).toEqual(["green", "red"]);
+  expect(root.textContent).toBe("use a loopuse import");
+  expect(multipleHighlights).toBe(true);
+  expect(root.querySelectorAll(".sp-hl-labelled")).toHaveLength(2);
+});
+
+it("outlines noncurrent search results on highlighted text", () => {
+  const css = readFileSync("src/viewer/DocxView.css", "utf8");
+  const style = document.createElement("style");
+  style.textContent = css;
+  const root = document.createElement("article");
+  root.className = "sp-docx__body";
+  root.innerHTML = '<span class="sp-docx-highlight">answer.py answer.txt</span>';
+  document.head.append(style);
+  document.body.append(root);
+  try {
+    const matches = markMatches(root, "answer");
+    expect(getComputedStyle(matches[1]!).outline).toContain("dotted");
+  } finally {
+    root.remove();
+    style.remove();
+  }
+});
+
+it("keeps a highlighted filename searchable inside a hyperlink", async () => {
+  const { html } = await convert(
+    '<w:hyperlink w:anchor="files"><w:r><w:rPr><w:highlight w:val="green"/></w:rPr><w:t>answer.py</w:t></w:r></w:hyperlink>',
+  );
+  const root = document.createElement("article");
+  root.innerHTML = html;
+  expect(root.querySelector("a .sp-docx-highlight")?.textContent).toBe("answer.py");
+  expect(markMatches(root, "answer")).toHaveLength(1);
+});
+
+it("keeps a highlight on text in a code paragraph", async () => {
+  const { html } = await convert(
+    '<w:pPr><w:pStyle w:val="Code"/></w:pPr><w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>print(x)</w:t></w:r>',
+  );
+  expect(html).toContain("sp-docx-highlight");
+  expect(html).toContain("print(x)");
 });

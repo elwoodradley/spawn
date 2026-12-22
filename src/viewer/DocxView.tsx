@@ -272,6 +272,11 @@ export default function DocxView(props: { path: string; pinned?: boolean }) {
         <Show when={doc.latest}>
           {(d) => (
             <>
+              <Show when={d().multipleHighlights}>
+                <p class="sp-docx__warnings">
+                  Labels in brackets show the original Word highlight colours.
+                </p>
+              </Show>
               <Show when={d().warnings.length > 0}>
                 <details class="sp-docx__warnings">
                   <summary>

@@ -17,12 +17,34 @@ export function isViewerPath(path: string | null): boolean {
   return dot !== -1 && VIEWER_EXTENSIONS.has(path.slice(dot + 1).toLowerCase());
 }
 
+const highlightColors = [
+  "black",
+  "blue",
+  "cyan",
+  "green",
+  "magenta",
+  "red",
+  "yellow",
+  "white",
+  "darkBlue",
+  "darkCyan",
+  "darkGreen",
+  "darkMagenta",
+  "darkRed",
+  "darkYellow",
+  "darkGray",
+  "lightGray",
+];
+
 /**
  * Word styles that should read as code. Course handouts put pseudocode in
  * "Code", "Source Code" or "HTML Preformatted"; mammoth's default map knows
  * none of them.
  */
 const STYLE_MAP = [
+  ...highlightColors.map(
+    (color) => `highlight[color='${color}'] => span.sp-docx-highlight.sp-hl-${color}`,
+  ),
   "highlight => span.sp-docx-highlight",
   "p[style-name='Code'] => pre.sp-docx-code:separator('\\n')",
   "p[style-name='Source Code'] => pre.sp-docx-code:separator('\\n')",
@@ -42,6 +64,7 @@ export interface DocxResult {
   html: string;
   /** Conversion notes mammoth raised (unsupported features), deduplicated. */
   warnings: string[];
+  multipleHighlights?: boolean;
 }
 
 export async function docxToHtml(bytes: ArrayBuffer): Promise<DocxResult> {
@@ -55,7 +78,26 @@ export async function docxToHtml(bytes: ArrayBuffer): Promise<DocxResult> {
     warnings.unshift(
       "Some equations need Word. Look for the notes in the text and check the original handout.",
     );
-  return { html: sanitize(result.value), warnings };
+  const html = sanitize(result.value);
+  if (!html.includes("sp-docx-highlight")) return { html, warnings };
+  // Use named labels for colour-coded instructions without changing the
+  // underlying searchable, copyable text or using Word's contrast choices.
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const colors = new Set<string>();
+  const spans = template.content.querySelectorAll<HTMLElement>(".sp-docx-highlight");
+  for (const span of spans) {
+    const color = highlightColors.find((c) => span.classList.contains("sp-hl-" + c));
+    if (!color) continue;
+    const label = color.replace(/([A-Z])/g, " $1").toLowerCase();
+    colors.add(label);
+    span.dataset.highlight = label;
+    span.title = "Word highlight: " + label;
+  }
+  if (colors.size > 1) {
+    for (const span of spans) span.classList.add("sp-hl-labelled");
+  }
+  return { html: template.innerHTML, warnings, multipleHighlights: colors.size > 1 };
 }
 
 /**
