@@ -61,8 +61,8 @@ export function restoreHandoutWidth(width: number): void {
 }
 
 /**
- * Which tab to show when a handout leaves the strip: the code file used most
- * recently, else any code file, else nothing (the editor then offers New and
+ * Which tab to show when a handout leaves the strip: prefer the most recent
+ * open Python file, then another text file, else nothing (the editor then offers New and
  * Open).
  */
 export function codeTabAfterPin(
@@ -71,7 +71,8 @@ export function codeTabAfterPin(
   handout: string,
 ): string | null {
   const code = (path: string) => path !== handout && !isViewerPath(path);
-  return recent.find((p) => code(p) && open.includes(p)) ?? open.find(code) ?? null;
+  const candidates = [...recent.filter((p) => open.includes(p)), ...open].filter(code);
+  return candidates.find((p) => /\.pyw?$/i.test(p)) ?? candidates[0] ?? null;
 }
 
 /** Most recent first; set by the tab strip, which owns that history. */
@@ -88,7 +89,7 @@ export interface PinOptions {
 /** Dock `path` on the left. A handout already pinned goes back to its tab. */
 export function pinHandout(path: string, options: PinOptions = {}): void {
   if (!isViewerPath(path) || pinnedHandout() === path) return;
-  if (pinnedHandout() !== null) unpinHandout();
+  if (pinnedHandout() !== null) unpinHandout(false);
   const open = tabs().map((t) => t.path);
   const next = codeTabAfterPin(open, recentTabs(), path);
   setTabs(tabs().filter((t) => t.path !== path));
@@ -106,16 +107,17 @@ export function pinHandout(path: string, options: PinOptions = {}): void {
 }
 
 /**
- * Put the handout back in the tab strip, at the end, without showing it: the
- * code keeps the keyboard and stays in view.
+ * Keep the active file in view, or show the restored tab in an empty editor.
+ * Replacing one pin with another must not activate the previous document.
  */
-export function unpinHandout(): void {
+export function unpinHandout(activateIfEmpty = true): void {
   const path = pinnedHandout();
   if (path === null) return;
   setPinnedHandout(null);
   if (!tabs().some((t) => t.path === path)) {
     setTabs([...tabs(), { path, name: baseName(path) }]);
   }
+  if (activateIfEmpty && activeFilePath() === null) setActiveFilePath(path);
   // Only undo what pinning did, and only if the student has not chosen
   // another arrangement since.
   if (placementBefore !== null && outputPlacement() === "bottom") {

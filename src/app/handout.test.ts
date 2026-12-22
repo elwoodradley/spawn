@@ -95,6 +95,22 @@ describe("pinning a handout", () => {
 });
 
 describe("unpinning", () => {
+  it("restores the document when it was the only tab", () => {
+    setTabs([tab(DOC)]);
+    pinHandout(DOC, { available: 1200 });
+    unpinHandout();
+    expect(activeFilePath()).toBe(DOC);
+  });
+
+  it("prefers the last open Python file over a more recent dataset", () => {
+    const csv = "/p/fruit.csv";
+    setTabs([...tabs(), tab(csv)]);
+    setRecentTabsSource(() => [DOC, csv, "/gone.py", "/p/tests.py"]);
+    pinHandout(DOC, { available: 1200 });
+    expect(activeFilePath()).toBe("/p/tests.py");
+    expect(codeTabAfterPin([DOC, csv], [DOC, csv], DOC)).toBe(csv);
+  });
+
   it("puts the handout back in a tab without leaving the code", () => {
     setActiveFilePath("/p/sudoku.py");
     pinHandout(DOC, { available: 1600 });
