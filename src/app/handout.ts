@@ -7,7 +7,7 @@
  * tab back. The pane keeps its own scroll position, search and zoom, because
  * it stays mounted while code tabs come and go.
  */
-import { createEffect, createSignal, on } from "solid-js";
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { isViewerPath } from "../viewer/docx";
 import {
@@ -17,6 +17,7 @@ import {
   type OutputPlacement,
 } from "./layout";
 import {
+  registerPinnedReveal,
   pinnedHandout,
   setPinnedHandout,
   handoutCollapsed,
@@ -151,7 +152,13 @@ export function clearHandout(): void {
   placementBefore = null;
 }
 
-export function installHandout(): void {
+export function revealHandout(available: number): void {
+  if (handoutFits(available)) setHandoutCollapsed(false);
+  else readHandoutInTab();
+}
+
+export function installHandout(centerWidth?: () => number): void {
+  if (centerWidth) onCleanup(registerPinnedReveal(() => revealHandout(centerWidth())));
   // The pin belongs to a project; it does not follow into another one.
   createEffect(on(brood, () => clearHandout(), { defer: true }));
 }

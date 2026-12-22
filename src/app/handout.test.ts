@@ -253,3 +253,32 @@ it("keeps a lone pin accessible after closing the last Python file and clears it
     setBrood(null);
   }
 });
+
+it.each([599, 600])("uses the measured work area at %i px when reopening a pin", async (width) => {
+  const { createRoot } = await import("solid-js");
+  const { installHandout, setHandoutCollapsed, handoutCollapsed } = await import("./handout");
+  const { openFile } = await import("./state");
+  let available = 1200;
+  const dispose = createRoot((stop) => {
+    installHandout(() => available);
+    return stop;
+  });
+  try {
+    for (const active of ["/p/data.csv", null]) {
+      setTabs(active ? [tab(active), tab(DOC)] : [tab(DOC)]);
+      setActiveFilePath(DOC);
+      pinHandout(DOC, { available: 1200 });
+      setHandoutCollapsed(true);
+      available = width;
+      await openFile(DOC);
+      await openFile(DOC);
+      expect(activeFilePath()).toBe(width < 600 ? DOC : active);
+      expect(pinnedHandout()).toBe(width < 600 ? null : DOC);
+      expect(tabs().filter((t) => t.path === DOC)).toHaveLength(width < 600 ? 1 : 0);
+      if (width >= 600) expect(handoutCollapsed()).toBe(false);
+      clearHandout();
+    }
+  } finally {
+    dispose();
+  }
+});

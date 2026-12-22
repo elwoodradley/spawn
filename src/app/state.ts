@@ -90,10 +90,23 @@ export async function openRecentBrood(path: string): Promise<void> {
   setLastCroak(`The project folder ${path} no longer exists`);
 }
 
+// The layout owns the measured width. Register its reveal action here so
+// Files, recent documents and drops all take the same route.
+let revealPinned = (): void => {
+  setHandoutCollapsed(false);
+};
+export function registerPinnedReveal(action: () => void): () => void {
+  const previous = revealPinned;
+  revealPinned = action;
+  return () => {
+    revealPinned = previous;
+  };
+}
+
 export const openFile = async (path: string, line?: number): Promise<void> => {
   if (isViewerPath(path)) {
     if (path === pinnedHandout()) {
-      setHandoutCollapsed(false);
+      revealPinned();
       addRecentFile(path);
       return;
     }

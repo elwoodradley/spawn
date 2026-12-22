@@ -50,11 +50,10 @@ import {
   HANDOUT_DEFAULT,
   handoutCollapsed,
   handoutFits,
-  readHandoutInTab,
+  revealHandout,
   handoutWidth,
   installHandout,
   pinnedHandout,
-  setHandoutCollapsed,
   setHandoutWidth,
 } from "./handout";
 import { registerHandoutCommands } from "./handoutCommands";
@@ -121,7 +120,7 @@ export default function App() {
   onCleanup(registerEditCommands());
   onCleanup(registerViewCommands());
   onCleanup(registerHandoutCommands());
-  installHandout();
+  installHandout(centerWidth);
   onCleanup(registerPoolCommands());
   onCleanup(installLivePool());
   onCleanup(installLanguageServer());
@@ -248,11 +247,7 @@ export default function App() {
                             ? `Show the handout (${baseName(path)})`
                             : "There is no room for the handout beside your code. Click to read it in a tab, or make the window wider."
                         }
-                        onClick={() =>
-                          handoutFits(centerWidth())
-                            ? setHandoutCollapsed(false)
-                            : readHandoutInTab()
-                        }
+                        onClick={() => revealHandout(centerWidth())}
                       >
                         <Icon name="chevron-right" size={14} />
                         <span>Handout</span>
