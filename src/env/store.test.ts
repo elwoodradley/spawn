@@ -4,6 +4,7 @@ import type { Candidate } from "../ipc";
 
 /** Discovery answers held back until the test lets each one go. */
 const waiting = new Map<string, (found: Candidate[]) => void>();
+let picked: string | null = null;
 const saved = new Map<string, string>();
 const missing = new Set<string>();
 
@@ -18,7 +19,7 @@ vi.mock("../ipc", () => ({
     return Promise.resolve();
   },
   pathExists: (path: string) => Promise.resolve(!missing.has(path)),
-  pickFile: () => Promise.resolve(null),
+  pickFile: () => Promise.resolve(picked),
   probeInterpreter: () => Promise.reject(new Error("not in this test")),
   probeMl: () => Promise.reject(new Error("not in this test")),
   sysMemory: () => Promise.resolve({ used: 0, total: 0 }),
@@ -85,4 +86,16 @@ describe("the Python a run starts with", () => {
     expect(result.note).toContain("could not be found");
     expect(result.note).toContain("/usr/bin/python3");
   });
+});
+
+it("saves the precise interpreter path supplied by the picker", async () => {
+  const { browseInterpreter } = await import("./store");
+  picked = "/p/other-venv/bin/python";
+  try {
+    await browseInterpreter();
+    expect(saved.get("interpreter:/p")).toBe(picked);
+    expect(selectedInterpreter()).toBe(picked);
+  } finally {
+    picked = null;
+  }
 });
