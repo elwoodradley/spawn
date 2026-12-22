@@ -28,6 +28,10 @@ export interface Tab {
   name: string;
 }
 
+// Opening a pinned document reveals its pane without changing the active tab.
+export const [pinnedHandout, setPinnedHandout] = createSignal<string | null>(null);
+export const [handoutCollapsed, setHandoutCollapsed] = createSignal(false);
+
 const [brood, setBrood] = createSignal<string | null>(null);
 const [tabs, setTabs] = createSignal<readonly Tab[]>([]);
 const [activeFilePath, setActiveFilePath] = createSignal<string | null>(null);
@@ -88,6 +92,11 @@ export async function openRecentBrood(path: string): Promise<void> {
 
 export const openFile = async (path: string, line?: number): Promise<void> => {
   if (isViewerPath(path)) {
+    if (path === pinnedHandout()) {
+      setHandoutCollapsed(false);
+      addRecentFile(path);
+      return;
+    }
     // Read-only viewer tab (a .docx handout): no editor document behind it.
     if (!tabs().some((t) => t.path === path)) {
       setTabs([...tabs(), { path, name: baseName(path) }]);

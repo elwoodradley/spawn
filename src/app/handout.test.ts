@@ -26,7 +26,7 @@ const {
   pinHandout,
   pinnedHandout,
   readHandoutInTab,
-  reopenPinned,
+
   setRecentTabsSource,
   unpinHandout,
 } = await import("./handout");
@@ -182,25 +182,6 @@ describe("the tab to show after pinning", () => {
   });
 });
 
-describe("opening the pinned handout again", () => {
-  it("shows the pane instead of making a second copy in a tab", () => {
-    setActiveFilePath("/p/sudoku.py");
-    pinHandout(DOC, { available: 1600 });
-    // What clicking it in Files does: a tab is added and shown.
-    setTabs([...tabs(), tab(DOC)]);
-    setActiveFilePath(DOC);
-    reopenPinned();
-    expect(tabs().some((t) => t.path === DOC)).toBe(false);
-    expect(activeFilePath()).toBe("/p/sudoku.py");
-    expect(pinnedHandout()).toBe(DOC);
-  });
-
-  it("does nothing when no handout is pinned", () => {
-    reopenPinned();
-    expect(tabs()).toHaveLength(3);
-  });
-});
-
 describe("a window too narrow for the handout", () => {
   it("puts the document back in a tab and shows it", () => {
     setActiveFilePath("/p/sudoku.py");
@@ -210,4 +191,27 @@ describe("a window too narrow for the handout", () => {
     expect(activeFilePath()).toBe(DOC);
     expect(tabs().some((t) => t.path === DOC)).toBe(true);
   });
+});
+
+it("reopens the pinned pane through openFile without changing a CSV selection", async () => {
+  const { createRoot } = await import("solid-js");
+  const { installHandout, setHandoutCollapsed, handoutCollapsed } = await import("./handout");
+  const { openFile } = await import("./state");
+  const dispose = createRoot((stop) => {
+    installHandout();
+    return stop;
+  });
+  try {
+    const csv = "/p/fruit.csv";
+    setTabs([...tabs(), tab(csv)]);
+    pinHandout(DOC, { available: 1200 });
+    setActiveFilePath(csv);
+    setHandoutCollapsed(true);
+    await openFile(DOC);
+    expect(activeFilePath()).toBe(csv);
+    expect(tabs().some((t) => t.path === DOC)).toBe(false);
+    expect(handoutCollapsed()).toBe(false);
+  } finally {
+    dispose();
+  }
 });

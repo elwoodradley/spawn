@@ -16,7 +16,17 @@ import {
   setOutputPlacement,
   type OutputPlacement,
 } from "./layout";
-import { activeFilePath, brood, setActiveFilePath, setTabs, tabs } from "./state";
+import {
+  pinnedHandout,
+  setPinnedHandout,
+  handoutCollapsed,
+  setHandoutCollapsed,
+  activeFilePath,
+  brood,
+  setActiveFilePath,
+  setTabs,
+  tabs,
+} from "./state";
 import { baseName } from "../ipc";
 
 export const HANDOUT_DEFAULT = 380;
@@ -26,9 +36,7 @@ export const CODE_MIN = 360;
 /** One press of an arrow key on the divider, or of a resize command. */
 export const HANDOUT_STEP = 32;
 
-const [pinnedHandout, setPinnedHandout] = createSignal<string | null>(null);
 const [handoutWidth, setHandoutWidthRaw] = createSignal(HANDOUT_DEFAULT);
-const [handoutCollapsed, setHandoutCollapsed] = createSignal(false);
 export { pinnedHandout, handoutWidth, handoutCollapsed, setHandoutCollapsed };
 
 /**
@@ -143,24 +151,7 @@ export function clearHandout(): void {
   placementBefore = null;
 }
 
-/**
- * The pinned document was opened again (from Files, a recent list or a
- * drop). It is already on screen, so it does not get a second copy in a tab:
- * the pane is shown and the code stays where it was.
- */
-export function reopenPinned(): void {
-  const path = pinnedHandout();
-  if (path === null || !tabs().some((t) => t.path === path)) return;
-  const open = tabs()
-    .map((t) => t.path)
-    .filter((p) => p !== path);
-  setTabs(tabs().filter((t) => t.path !== path));
-  if (activeFilePath() === path) setActiveFilePath(codeTabAfterPin(open, recentTabs(), path));
-  setHandoutCollapsed(false);
-}
-
 export function installHandout(): void {
   // The pin belongs to a project; it does not follow into another one.
   createEffect(on(brood, () => clearHandout(), { defer: true }));
-  createEffect(on(tabs, () => reopenPinned(), { defer: true }));
 }
