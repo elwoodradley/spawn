@@ -6,6 +6,7 @@
  */
 import DOMPurify from "dompurify";
 import mammoth from "mammoth";
+import { prepareEquations } from "./equations";
 
 /** Extensions the viewer opens instead of the editor. */
 export const VIEWER_EXTENSIONS = new Set(["docx"]);
@@ -22,6 +23,7 @@ export function isViewerPath(path: string | null): boolean {
  * none of them.
  */
 const STYLE_MAP = [
+  "highlight => span.sp-docx-highlight",
   "p[style-name='Code'] => pre.sp-docx-code:separator('\\n')",
   "p[style-name='Source Code'] => pre.sp-docx-code:separator('\\n')",
   "p[style-name='HTML Preformatted'] => pre.sp-docx-code:separator('\\n')",
@@ -43,11 +45,16 @@ export interface DocxResult {
 }
 
 export async function docxToHtml(bytes: ArrayBuffer): Promise<DocxResult> {
+  const prepared = await prepareEquations(bytes);
   const result = await mammoth.convertToHtml(
-    { arrayBuffer: bytes },
+    { arrayBuffer: prepared.bytes },
     { styleMap: STYLE_MAP, includeDefaultStyleMap: true, ignoreEmptyParagraphs: true },
   );
   const warnings = [...new Set(result.messages.map((m) => m.message))];
+  if (prepared.missing)
+    warnings.unshift(
+      "Some equations need Word. Look for the notes in the text and check the original handout.",
+    );
   return { html: sanitize(result.value), warnings };
 }
 

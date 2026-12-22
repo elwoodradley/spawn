@@ -207,10 +207,20 @@ export default function DocxView(props: { path: string; pinned?: boolean }) {
           <span class="sp-docx__count mono">
             {matches().length ? `${current() + 1}/${matches().length}` : "0"}
           </span>
-          <button class="sp-docx__btn" title="Previous (Shift+Enter)" onClick={() => step(-1)}>
+          <button
+            class="sp-docx__btn"
+            aria-label="Previous match"
+            title="Previous (Shift+Enter)"
+            onClick={() => step(-1)}
+          >
             ↑
           </button>
-          <button class="sp-docx__btn" title="Next (Enter)" onClick={() => step(1)}>
+          <button
+            class="sp-docx__btn"
+            aria-label="Next match"
+            title="Next (Enter)"
+            onClick={() => step(1)}
+          >
             ↓
           </button>
         </Show>
@@ -227,6 +237,7 @@ export default function DocxView(props: { path: string; pinned?: boolean }) {
           </button>
           <button
             class="sp-docx__btn sp-docx__zoom-value mono"
+            aria-label="Reset handout zoom to 100%"
             title="Back to 100%"
             onClick={() => setZoom(100)}
           >

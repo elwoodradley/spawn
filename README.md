@@ -29,7 +29,7 @@ that misbehaves there.
 
 ## First look
 
-The start page has **New file** and **Open a project** (a folder of your own
+The start page has **New file**, **Open a file** and **Open a project** (a folder of your own
 code). Under the heading **Try an example** it offers two sets of examples:
 
 - **Python basics**: nine short programs, from Hello onwards.
@@ -237,8 +237,7 @@ That runs eslint, tsc, vitest, clippy, rustfmt and cargo test.
 ## How it was made
 
 SPAWN is designed, directed and tested by Stone Toad. The code is written
-with Claude, Anthropic's AI model, and every commit says so in a
-`Co-Authored-By` line. The app itself contains no AI features.
+with help from Claude and OpenAI Codex. The app itself contains no AI features.
 
 ## License
 

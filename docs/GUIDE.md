@@ -157,13 +157,14 @@ Other Linux systems and Windows are covered in the
 
 ### The start page
 
-The start page has two buttons at the top:
+The start page has three buttons at the top:
 
 - **New file** asks where to save the file and what to call it, then opens it
   empty. The folder you save it in becomes the project, unless that folder is
   your home folder, Documents, Desktop or Downloads: make a folder for your
   code if you want Files to show its neighbours. Opening a different project
   closes the saved tabs of the one before.
+- **Open a file** lets you choose a Python file or Word handout directly.
 - **Open a project** opens a folder of your own code.
 
 Under them, the heading **Try an example** has two more:
@@ -858,9 +859,15 @@ the run before it. Press **Close** to get the charts back.
 Click a `.docx` in Files and it opens as a read-only tab in SPAWN's type
 and colours: headings, lists, tables, images, emphasis and code-styled
 paragraphs. Text is selectable, so pseudocode copies straight into your
-file. Equations from Word's equation editor come through as plain text;
-anything the converter skipped is listed in a note at the top. Links in a
-handout do not open. SPAWN never changes the Word file.
+file. Word highlights use a double underline and the current theme's accent.
+All highlight colours share that style. Check the original if colour carries
+meaning. Find keeps the instructor's emphasis when you clear a search.
+
+Simple Word equations in the main document appear as text. For example,
+`(x)^(2)` means x squared. SPAWN also handles subscripts, square roots and
+fractions. For unsupported equation structures, a note in the text points
+to the original document. Check the original for exact layout or complex
+notation. Links in a handout do not open. SPAWN never changes the Word file.
 
 The bar at the top of a document has:
 
@@ -882,7 +889,8 @@ Pinning keeps it on the left of the code while you work.
   Search all commands (Ctrl+Shift+P). The command works when a document is
   showing, or when exactly one is open.
 - **What happens to the tabs.** The document leaves the tab strip and SPAWN
-  shows the code file you used last. With no code file open, the editor
+  prefers the Python file you used last, then another text file.
+  With no text file open, the editor
   offers **New file** and **Open a file**. One handout can be pinned at a
   time; pinning another puts the first back in a tab.
 - **What happens to the results.** If the window is too narrow for the
@@ -905,7 +913,7 @@ Pinning keeps it on the left of the code while you work.
   read it; widen the window to have it beside your code again.
 - **To unpin:** press **Unpin** in the handout's bar, or run "Unpin Handout".
   The document goes back to a tab at the end of the tab strip. Your code
-  stays in view and keeps the keyboard.
+  stays in view. If the editor was empty, the handout opens again.
 - **Find follows the keyboard.** Ctrl+F searches the handout when you last
   clicked in the handout, and the code when you are in the code.
 - **Nothing in the handout changes your code.** While the keyboard is in the
