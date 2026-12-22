@@ -82,6 +82,18 @@ function expression(node: Element, depth = 0): string | null {
   }
 }
 
+// A single replacement run can only represent a uniform highlight.
+// Never extend a highlight across an unmarked part of a formula.
+function lineHighlight(line: Element): string | null {
+  const colors = new Set<string>();
+  for (const run of line.getElementsByTagNameNS(MATH, "r")) {
+    if (!run.textContent?.trim()) continue;
+    const color = run.getElementsByTagNameNS(WORD, "highlight")[0]?.getAttributeNS(WORD, "val");
+    colors.add(!color || color === "none" ? "" : color);
+  }
+  return colors.size > 1 ? null : ([...colors][0] ?? "");
+}
+
 // Mammoth skips Office Math. Replace it with ordinary Word text in a private
 // copy before conversion, retaining the original position and XML escaping.
 export async function prepareEquations(bytes: ArrayBuffer) {
@@ -104,21 +116,35 @@ export async function prepareEquations(bytes: ArrayBuffer) {
       node.localName === "oMathPara"
         ? Array.from(node.children).filter((c) => c.localName !== "oMathParaPr")
         : [node];
-    const run = doc.createElementNS(WORD, "w:r");
+    const fragment = doc.createDocumentFragment();
     for (const line of lines) {
-      const value = expression(line)?.trim();
+      const color = lineHighlight(line);
+      const value = color === null ? undefined : expression(line)?.trim();
       if (value === "") continue;
       if (value === undefined) missing = true;
-      if (run.hasChildNodes()) run.append(doc.createElementNS(WORD, "w:br"));
+      if (fragment.hasChildNodes()) {
+        const separator = doc.createElementNS(WORD, "w:r");
+        separator.append(doc.createElementNS(WORD, "w:br"));
+        fragment.append(separator);
+      }
+      const run = doc.createElementNS(WORD, "w:r");
+      if (color && value) {
+        const properties = doc.createElementNS(WORD, "w:rPr");
+        const highlight = doc.createElementNS(WORD, "w:highlight");
+        highlight.setAttributeNS(WORD, "w:val", color);
+        properties.append(highlight);
+        run.append(properties);
+      }
       const text = doc.createElementNS(WORD, "w:t");
       text.textContent = value ?? MISSING;
       run.append(text);
+      fragment.append(run);
     }
-    if (!run.hasChildNodes()) node.remove();
-    else if (insideParagraph(node)) node.replaceWith(run);
+    if (!fragment.hasChildNodes()) node.remove();
+    else if (insideParagraph(node)) node.replaceWith(fragment);
     else {
       const paragraph = doc.createElementNS(WORD, "w:p");
-      paragraph.append(run);
+      paragraph.append(fragment);
       node.replaceWith(paragraph);
     }
   }

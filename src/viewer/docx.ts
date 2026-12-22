@@ -95,7 +95,31 @@ export async function docxToHtml(bytes: ArrayBuffer): Promise<DocxResult> {
     span.title = "Word highlight: " + label;
   }
   if (colors.size > 1) {
-    for (const span of spans) span.classList.add("sp-hl-labelled");
+    // Mammoth can split one phrase around bold text or a hyperlink.
+    // Walk the rendered text in order so unmarked words break a phrase.
+    let previous: HTMLElement | null = null;
+    const walker = document.createTreeWalker(
+      template.content,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    );
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if ((node as Element).matches("p,li,td,th,h1,h2,h3,h4,h5,h6,pre,br,img,blockquote"))
+          previous = null;
+        continue;
+      }
+      const current: HTMLElement | null =
+        node.parentElement?.closest<HTMLElement>(".sp-docx-highlight") ?? null;
+      if (current && current !== previous) {
+        if (current.dataset.highlight !== previous?.dataset.highlight || !previous)
+          current.classList.add("sp-hl-labelled");
+        else if (current.closest("pre,code")) {
+          previous.classList.remove("sp-hl-labelled");
+          current.classList.add("sp-hl-labelled");
+        }
+      }
+      previous = current;
+    }
   }
   return { html: template.innerHTML, warnings, multipleHighlights: colors.size > 1 };
 }

@@ -241,6 +241,12 @@
   outline: 1px solid currentColor;
 }
 
+.sp-docx__body pre .sp-hl-labelled::before,
+.sp-docx__body code .sp-hl-labelled::before {
+  content: none;
+}
+.sp-docx__body pre .sp-hl-labelled::after,
+.sp-docx__body code .sp-hl-labelled::after,
 .sp-docx__body .sp-hl-labelled::before {
   content: "[" attr(data-highlight) "] ";
   font-family: var(--sp-font-ui);

@@ -170,3 +170,47 @@ it("keeps a highlight on text in a code paragraph", async () => {
   expect(html).toContain("sp-docx-highlight");
   expect(html).toContain("print(x)");
 });
+
+const highlighted = (t: string, color = "green", bold = false) =>
+  `<w:r><w:rPr><w:highlight w:val="${color}"/>${bold ? "<w:b/>" : ""}</w:rPr><w:t>${t}</w:t></w:r>`;
+it("labels a phrase once across bold, resetting after plain text and paragraph breaks", async () => {
+  const { html } = await convert(
+    highlighted("use a ") +
+      highlighted("while", "green", true) +
+      highlighted(" loop") +
+      "<w:r><w:t> or </w:t></w:r>" +
+      highlighted("more") +
+      "</w:p><w:p>" +
+      highlighted("again") +
+      highlighted("end", "red"),
+  );
+  const root = document.createElement("article");
+  root.innerHTML = html;
+  expect([...root.querySelectorAll(".sp-hl-labelled")].map((e) => e.textContent)).toEqual([
+    "use a ",
+    "more",
+    "again",
+    "end",
+  ]);
+});
+it("places colour labels after code instead of before indentation", () => {
+  const css = readFileSync("src/viewer/DocxView.css", "utf8");
+  expect(css).toMatch(/pre .*sp-hl-labelled::before[^{]*\{\s*content: none;/);
+  expect(css).toMatch(/pre .*sp-hl-labelled::after/);
+});
+const mathHighlight = (t: string) =>
+  `<m:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><m:t>${t}</m:t></m:r>`;
+it("preserves a uniform math highlight on its own display line only", async () => {
+  const { html } = await convert(
+    `<m:oMathPara><m:oMath>${mathHighlight("x=")}${mathHighlight("1")}</m:oMath><m:oMath>${run("x=2")}</m:oMath></m:oMathPara>`,
+  );
+  const root = document.createElement("article");
+  root.innerHTML = html;
+  expect(root.querySelector('[data-highlight="yellow"]')?.textContent).toBe("x=1");
+  expect(root.querySelectorAll("br")).toHaveLength(1);
+});
+it("flags partially highlighted math", async () => {
+  const { html, warnings } = await convert(`<m:oMath>${run("x=")}${mathHighlight("1")}</m:oMath>`);
+  expect(html).toContain("See equation in original");
+  expect(warnings.length).toBeGreaterThan(0);
+});
