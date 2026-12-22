@@ -3,7 +3,7 @@
   display: flex;
   justify-content: center;
   padding: var(--sp-space-xl);
-  color: var(--sp-color-fg-muted);
+  color: var(--sp-color-fg);
   overflow: auto;
 }
 
@@ -45,7 +45,7 @@
 }
 
 .sp-welcome-hint {
-  color: var(--sp-color-fg-muted);
+  color: var(--sp-color-fg);
 }
 
 /* The ways to begin, and the two example sets. Equal weight: none is "the" button. */
@@ -62,7 +62,7 @@
   padding: var(--sp-space-lg);
   border: 1px solid var(--sp-color-border);
   border-radius: var(--sp-radius-lg);
-  background: var(--sp-color-bg-elevated);
+  background: var(--sp-color-bg-panel);
   color: var(--sp-color-accent);
   text-align: left;
   transition: border-color 120ms ease-out;
@@ -81,7 +81,7 @@
   font-weight: bold;
 }
 .sp-welcome__start-hint {
-  color: var(--sp-color-fg-muted);
+  color: var(--sp-color-fg);
   font-size: calc(var(--sp-font-size-ui) * 0.9);
 }
 
@@ -98,7 +98,7 @@
 }
 
 .sp-button.is-secondary {
-  background: var(--sp-color-bg-elevated);
+  background: var(--sp-color-bg-panel);
   color: var(--sp-color-fg);
   border: 1px solid var(--sp-color-border);
 }
@@ -108,7 +108,7 @@
   margin: 0 0 var(--sp-space-sm);
   font-size: var(--sp-font-size-ui);
   font-weight: normal;
-  color: var(--sp-color-fg-muted);
+  color: var(--sp-color-fg);
 }
 
 .sp-welcome__recent ul {
@@ -138,7 +138,7 @@
 }
 
 .sp-welcome__dir {
-  color: var(--sp-color-fg-muted);
+  color: var(--sp-color-fg);
   font-size: calc(var(--sp-font-size-ui) * 0.85);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -150,13 +150,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-space-sm) var(--sp-space-xl);
-  color: var(--sp-color-fg-muted);
+  color: var(--sp-color-fg);
 }
 
 .sp-welcome__tips kbd {
   font-family: var(--sp-font-ui);
   color: var(--sp-color-fg);
-  background: var(--sp-color-bg-elevated);
+  background: var(--sp-color-bg-panel);
   padding: 0 var(--sp-space-sm);
   border-radius: var(--sp-radius-sm);
   border: 1px solid var(--sp-color-border);

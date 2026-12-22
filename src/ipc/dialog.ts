@@ -12,7 +12,7 @@ export async function pickFile(defaultPath?: string): Promise<string | null> {
     multiple: false,
     defaultPath,
     filters: [
-      { name: "Python", extensions: ["py", "pyi"] },
+      { name: "Python and Word handouts", extensions: ["py", "pyw", "pyi", "docx"] },
       { name: "All files", extensions: ["*"] },
     ],
   });

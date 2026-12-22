@@ -73,6 +73,12 @@ export default function Welcome() {
             onPick={() => void runCommand("file.new")}
           />
           <Start
+            icon="file"
+            title="Open a file"
+            hint="Choose a Python file or handout"
+            onPick={() => void runCommand("file.open")}
+          />
+          <Start
             icon="folder-open"
             title="Open a project"
             hint="A folder of your own code"

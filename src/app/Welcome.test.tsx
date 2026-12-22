@@ -7,6 +7,7 @@ vi.mock("./examples", () => ({ openExamples }));
 const croakToast = vi.fn<(text: string) => void>();
 vi.mock("./toast", () => ({ croakToast }));
 
+const { registerCommand } = await import("./commands");
 const { default: Welcome } = await import("./Welcome");
 
 function mount() {
@@ -45,6 +46,19 @@ describe("Try an example on the start page", () => {
     start("My first model")?.click();
     expect(openExamples).toHaveBeenLastCalledWith("firstModel");
     dispose();
+  });
+
+  it("opens a single file through the existing file picker command", () => {
+    const run = vi.fn();
+    const unregister = registerCommand({ id: "file.open", title: "Open a file", run });
+    const { start, dispose } = mount();
+    try {
+      start("Open a file")?.click();
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      dispose();
+      unregister();
+    }
   });
 
   it("keeps New file and Open a project beside them", () => {
