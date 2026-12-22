@@ -135,7 +135,7 @@ export default function Metamorphosis() {
           class="sp-meta__browse"
           title={
             picksPythonFolder()
-              ? "Choose the folder of an environment outside this project; SPAWN uses the Python inside it"
+              ? "Choose a project with a .venv folder, a Python environment, or its bin folder"
               : "Choose any Python, for example a venv outside this project"
           }
           onClick={() => {
@@ -143,7 +143,7 @@ export default function Metamorphosis() {
             setMetamorphosisOpen(false);
           }}
         >
-          {picksPythonFolder() ? "Browse for an environment folder…" : "Browse for a Python…"}
+          {picksPythonFolder() ? "Choose a project or Python environment…" : "Browse for a Python…"}
         </button>
         <Show when={envError()}>{(err) => <p class="sp-meta__croak">{err()}</p>}</Show>
       </div>

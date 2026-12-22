@@ -280,7 +280,7 @@ with a warning in the status bar, because projects almost never want it.
 On Windows, Python from python.org is found even if "Add to PATH" was left
 unticked during install, and so are pyenv-win installs. Conda and Anaconda
 environments are not searched yet; pick one with "Browse for a Python…"
-(on a Mac, "Browse for an environment folder…").
+(on a Mac, "Choose a project or Python environment…").
 
 If the project has no environment, the picker offers **Create an environment
 for this project**. An environment is a folder (`.venv`) inside the project
@@ -293,9 +293,16 @@ Homebrew's or one managed by uv); the error card offers **Set up this project
 first** there. The exact command is in the button's
 tooltip; nothing runs until you click. "Browse for a Python…" lets you point
 at any interpreter; the choice is remembered per project. On a Mac it is
-**Browse for an environment folder…**: choose the environment's folder, or
-the project that holds it (a `.venv` folder is hidden in the Mac's picker),
-and SPAWN uses the Python inside. The bar also shows
+**Choose a project or Python environment…**. Select a project folder to
+use its hidden `.venv`. SPAWN looks for `.venv`, then `venv`, then `.env`.
+To pick a specific environment, choose its own folder (a Python virtual
+environment or Conda environment) or its `bin` folder. Inside `bin`, SPAWN
+looks for `python` before `python3`. Choosing the folder keeps the environment’s
+packages available even when its Python is a link. If a previous version
+saved the system Python by mistake, choose the folder again. SPAWN checks
+that the selected Python starts before saving a new browsing choice.
+
+The bar also shows
 numpy and torch versions and the torch device once the interpreter is probed.
 
 ### 3. Run a file (fresh process)

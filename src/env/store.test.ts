@@ -8,6 +8,12 @@ let picked: string | null = null;
 let folder: string | null = null;
 /** When a test fills this, only these paths exist. */
 const present = new Map<string, "file" | "folder">();
+const invalid = new Set<string>();
+const probe = vi.fn((path: string) =>
+  invalid.has(path)
+    ? Promise.reject(new Error("not a Python interpreter"))
+    : Promise.resolve({ executable: path, version: "3.12", prefix: "/env", platform: "test" }),
+);
 const croakToast = vi.fn<(text: string) => void>();
 const saved = new Map<string, string>();
 const missing = new Set<string>();
@@ -30,7 +36,7 @@ vi.mock("../ipc", () => ({
   pathExists: (path: string) =>
     Promise.resolve(present.size > 0 ? present.has(path) : !missing.has(path)),
   pickFile: () => Promise.resolve(picked),
-  probeInterpreter: () => Promise.reject(new Error("not in this test")),
+  probeInterpreter: probe,
   probeMl: () => Promise.reject(new Error("not in this test")),
   sysMemory: () => Promise.resolve({ used: 0, total: 0 }),
   which: (name: string) => Promise.resolve(name === "python3" ? "/usr/bin/python3" : null),
@@ -113,14 +119,18 @@ describe("browsing for a Python", () => {
       picked = null;
       folder = null;
       present.clear();
+      invalid.clear();
     }
   };
 
-  it("saves the exact file chosen on Linux and Windows", async () => {
-    picked = "/p/other-venv/bin/python";
-    await browseOn("Linux x86_64");
-    expect(saved.get("interpreter:/p")).toBe("/p/other-venv/bin/python");
-    expect(selectedInterpreter()).toBe("/p/other-venv/bin/python");
+  it.each([
+    ["Linux x86_64", "/p/other-venv/bin/python"],
+    ["Win32", "C:/env/Scripts/python.exe"],
+  ])("saves the exact file on %s", async (platform, path) => {
+    picked = path;
+    await browseOn(platform);
+    expect(saved.get("interpreter:/p")).toBe(path);
+    expect(selectedInterpreter()).toBe(path);
   });
 
   it.each([
@@ -131,6 +141,7 @@ describe("browsing for a Python", () => {
   ])("on a Mac, takes the Python inside %s", async (_what, chosen, python) => {
     folder = chosen;
     present.set(python, "file");
+    if (chosen === "/envs/ml") present.set("/envs/ml/pyvenv.cfg", "file");
     // What the Mac's file picker would have handed over instead.
     picked = "/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9";
     await browseOn("MacIntel");
@@ -153,5 +164,55 @@ describe("browsing for a Python", () => {
     await browseOn("MacIntel");
     expect(selectedInterpreter()).toBe(before);
     expect(croakToast).not.toHaveBeenCalled();
+  });
+
+  it.each(["python", "bin/python", "bin/python3"])(
+    "prefers the hidden project environment over %s",
+    async (name) => {
+      folder = "/course";
+      for (const path of [name, ".venv/bin/python", "venv/bin/python"])
+        present.set("/course/" + path, "file");
+      probe.mockClear();
+      await browseOn("MacIntel");
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(probe).toHaveBeenCalledWith("/course/.venv/bin/python");
+      expect(selectedInterpreter()).toBe("/course/.venv/bin/python");
+    },
+  );
+
+  it("does not run an unrelated file just because its name is python", async () => {
+    folder = "/notes";
+    present.set("/notes/python", "file");
+    present.set("/notes/bin/python", "file");
+    probe.mockClear();
+    await browseOn("MacIntel");
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it.each(["pyvenv.cfg", "conda-meta"])(
+    "explicit environment with %s wins over nested one",
+    async (marker) => {
+      folder = "/ml";
+      present.set("/ml/" + marker, marker === "conda-meta" ? "folder" : "file");
+      present.set("/ml/bin/python", "file");
+      present.set("/ml/.venv/bin/python", "file");
+      await browseOn("MacIntel");
+      expect(selectedInterpreter()).toBe("/ml/bin/python");
+    },
+  );
+
+  it("keeps the working selection and setting if the new Python cannot start", async () => {
+    const before = selectedInterpreter();
+    const setting = saved.get("interpreter:/p");
+    folder = "/bad";
+    const path = "/bad/.venv/bin/python";
+    present.set(path, "file");
+    invalid.add(path);
+    croakToast.mockClear();
+    await browseOn("MacIntel");
+    expect(selectedInterpreter()).toBe(before);
+    expect(saved.get("interpreter:/p")).toBe(setting);
+    expect(candidates().some((c) => c.path === path)).toBe(false);
+    expect(croakToast).toHaveBeenCalled();
   });
 });

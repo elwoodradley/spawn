@@ -12,7 +12,7 @@ import { createSignal } from "solid-js";
 import { isMac } from "../app/keybindings";
 import { brood } from "../app/state";
 import { croakToast } from "../app/toast";
-import { chooseInterpreter, fallbackInterpreter, PYTHON_IN_FOLDER, usableSaved } from "./choose";
+import { chooseInterpreter, fallbackInterpreter, pythonLocations, usableSaved } from "./choose";
 import {
   baseName,
   discoverInterpreters,
@@ -162,7 +162,10 @@ export async function runnableInterpreter(): Promise<{
 export const picksPythonFolder = (): boolean => isMac();
 
 async function pythonInFolder(folder: string): Promise<string | null> {
-  for (const place of PYTHON_IN_FOLDER) {
+  const environment =
+    (await pathExists(joinPath(folder, "pyvenv.cfg"))) ||
+    (await pathExists(joinPath(folder, "conda-meta")));
+  for (const place of pythonLocations(environment, baseName(folder) === "bin")) {
     const path = joinPath(folder, place);
     // A project can have a folder called "python"; that is not one.
     if ((await pathExists(path)) && !(await isDirectory(path))) return path;
@@ -172,29 +175,49 @@ async function pythonInFolder(folder: string): Promise<string | null> {
 
 /** Let the user point at any interpreter, e.g. a venv outside the brood. */
 export async function browseInterpreter(): Promise<void> {
-  let picked: string | null;
-  if (picksPythonFolder()) {
-    const folder = await pickFolder();
-    if (!folder) return;
-    picked = await pythonInFolder(folder);
-    if (!picked) {
-      croakToast(
-        `There is no Python in ${baseName(folder)}. Choose the environment's own folder, or the project folder that holds it.`,
-      );
-      return;
+  const root = brood();
+  const before = selectedInterpreter();
+  let picked: string | null = null;
+  let info: PythonInfo;
+  try {
+    if (picksPythonFolder()) {
+      const folder = await pickFolder();
+      if (!folder) return;
+      picked = await pythonInFolder(folder);
+      if (!picked) {
+        croakToast(
+          `SPAWN found no Python in ${baseName(folder)}. Choose a project containing .venv, an environment folder, or Python’s bin folder.`,
+        );
+        return;
+      }
+    } else {
+      picked = await pickFile(undefined, "interpreter");
+      if (!picked) return;
     }
-  } else {
-    picked = await pickFile(undefined, "interpreter");
+    // Check the chosen path before publishing it to Run, Check, the console
+    // and code help. Preserve the link path even if Python reports its target.
+    if (root !== brood() || before !== selectedInterpreter()) return;
+    info = await probeInterpreter(picked);
+  } catch (err) {
+    croakToast(
+      `Could not use ${picked ?? "that selection"}. Your Python choice is unchanged. ${describe(err)}`,
+    );
+    return;
   }
-  if (!picked) return;
+  if (root !== brood() || before !== selectedInterpreter()) return;
   if (!candidates().some((c) => c.path === picked)) {
     setCandidates([...candidates(), { path: picked, source: "custom" }]);
   }
-  await selectInterpreter(picked);
+  await selectInterpreter(picked, true, info);
 }
 
-/** Pick an interpreter; probes it for version info. */
-export async function selectInterpreter(path: string | null, persist = true): Promise<void> {
+/** Pick an interpreter; reuse a successful browse probe when available. */
+export async function selectInterpreter(
+  path: string | null,
+  persist = true,
+  verified?: PythonInfo,
+): Promise<void> {
+  setEnvError(null);
   setSelectedInterpreter(path);
   setInterpreterInfo(null);
   const picked = candidates().find((c) => c.path === path) ?? null;
@@ -205,11 +228,11 @@ export async function selectInterpreter(path: string | null, persist = true): Pr
     return;
   }
   try {
-    const info = await probeInterpreter(path);
+    const info = verified ?? (await probeInterpreter(path));
     // Ignore a late answer if the user has already moved on.
     if (selectedInterpreter() === path) setInterpreterInfo(info);
   } catch (err) {
-    setEnvError(describe(err));
+    if (selectedInterpreter() === path) setEnvError(describe(err));
   }
   void refreshMlInfo();
 }
