@@ -215,3 +215,41 @@ it("reopens the pinned pane through openFile without changing a CSV selection", 
     dispose();
   }
 });
+
+it("keeps the current dataset when pinning from another tab and replacing a pin", () => {
+  const other = "/p/next.docx";
+  const csv = "/p/fruit.csv";
+  setTabs([...tabs(), tab(csv), tab(other)]);
+  setActiveFilePath(csv);
+  pinHandout(DOC, { available: 960 });
+  pinHandout(other, { available: 960 });
+  expect(pinnedHandout()).toBe(other);
+  expect(activeFilePath()).toBe(csv);
+  expect(tabs().filter((t) => t.path === DOC)).toHaveLength(1);
+  expect(tabs().some((t) => t.path === other)).toBe(false);
+});
+
+it("keeps a lone pin accessible after closing the last Python file and clears it on project change", async () => {
+  const { createRoot } = await import("solid-js");
+  const { installHandout } = await import("./handout");
+  const { openFile, closeTab, setBrood, openBrood } = await import("./state");
+  setBrood("/p");
+  const dispose = createRoot((stop) => {
+    installHandout();
+    return stop;
+  });
+  try {
+    setTabs([tab("/p/main.py"), tab(DOC)]);
+    pinHandout(DOC, { available: 920 });
+    await closeTab("/p/main.py");
+    await openFile(DOC);
+    expect(activeFilePath()).toBeNull();
+    expect(tabs()).toEqual([]);
+    expect(pinnedHandout()).toBe(DOC);
+    openBrood("/other");
+    expect(pinnedHandout()).toBeNull();
+  } finally {
+    dispose();
+    setBrood(null);
+  }
+});
