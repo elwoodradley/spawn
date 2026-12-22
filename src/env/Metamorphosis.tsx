@@ -14,6 +14,7 @@ import {
   candidates,
   envError,
   interpreterWarning,
+  picksPythonFolder,
   projectHasVenv,
   uvAvailable,
   interpreterInfo,
@@ -132,13 +133,17 @@ export default function Metamorphosis() {
         </ul>
         <button
           class="sp-meta__browse"
-          title="Choose any Python, for example a venv outside this project"
+          title={
+            picksPythonFolder()
+              ? "Choose the folder of an environment outside this project; SPAWN uses the Python inside it"
+              : "Choose any Python, for example a venv outside this project"
+          }
           onClick={() => {
             void browseInterpreter();
             setMetamorphosisOpen(false);
           }}
         >
-          Browse for a Python…
+          {picksPythonFolder() ? "Browse for an environment folder…" : "Browse for a Python…"}
         </button>
         <Show when={envError()}>{(err) => <p class="sp-meta__croak">{err()}</p>}</Show>
       </div>

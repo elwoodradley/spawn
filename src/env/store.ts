@@ -9,13 +9,19 @@
  */
 import { createSignal } from "solid-js";
 
+import { isMac } from "../app/keybindings";
 import { brood } from "../app/state";
-import { chooseInterpreter, fallbackInterpreter, usableSaved } from "./choose";
+import { croakToast } from "../app/toast";
+import { chooseInterpreter, fallbackInterpreter, PYTHON_IN_FOLDER, usableSaved } from "./choose";
 import {
+  baseName,
   discoverInterpreters,
   getSetting,
+  isDirectory,
+  joinPath,
   pathExists,
   pickFile,
+  pickFolder,
   probeInterpreter,
   probeMl,
   setSetting,
@@ -147,9 +153,39 @@ export async function runnableInterpreter(): Promise<{
   };
 }
 
+/**
+ * On a Mac the user picks a folder, not the Python file. An environment's
+ * `bin/python` is a link to the Python it was made from, and the Mac's file
+ * picker follows links before handing the path over: SPAWN would run the
+ * shared Python, without the environment's packages.
+ */
+export const picksPythonFolder = (): boolean => isMac();
+
+async function pythonInFolder(folder: string): Promise<string | null> {
+  for (const place of PYTHON_IN_FOLDER) {
+    const path = joinPath(folder, place);
+    // A project can have a folder called "python"; that is not one.
+    if ((await pathExists(path)) && !(await isDirectory(path))) return path;
+  }
+  return null;
+}
+
 /** Let the user point at any interpreter, e.g. a venv outside the brood. */
 export async function browseInterpreter(): Promise<void> {
-  const picked = await pickFile(undefined, "interpreter");
+  let picked: string | null;
+  if (picksPythonFolder()) {
+    const folder = await pickFolder();
+    if (!folder) return;
+    picked = await pythonInFolder(folder);
+    if (!picked) {
+      croakToast(
+        `There is no Python in ${baseName(folder)}. Choose the environment's own folder, or the project folder that holds it.`,
+      );
+      return;
+    }
+  } else {
+    picked = await pickFile(undefined, "interpreter");
+  }
   if (!picked) return;
   if (!candidates().some((c) => c.path === picked)) {
     setCandidates([...candidates(), { path: picked, source: "custom" }]);

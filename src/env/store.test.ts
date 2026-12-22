@@ -5,11 +5,20 @@ import type { Candidate } from "../ipc";
 /** Discovery answers held back until the test lets each one go. */
 const waiting = new Map<string, (found: Candidate[]) => void>();
 let picked: string | null = null;
+let folder: string | null = null;
+/** When a test fills this, only these paths exist. */
+const present = new Map<string, "file" | "folder">();
+const croakToast = vi.fn<(text: string) => void>();
 const saved = new Map<string, string>();
 const missing = new Set<string>();
 
 vi.mock("../app/state", () => ({ brood: () => "/p" }));
+vi.mock("../app/toast", () => ({ croakToast }));
 vi.mock("../ipc", () => ({
+  baseName: (path: string) => path.split("/").at(-1) ?? path,
+  joinPath: (...parts: string[]) => parts.join("/"),
+  isDirectory: (path: string) => Promise.resolve(present.get(path) === "folder"),
+  pickFolder: () => Promise.resolve(folder),
   discoverInterpreters: (root: string | null) =>
     new Promise<Candidate[]>((resolve) => waiting.set(root ?? "", resolve)),
   uvPath: () => Promise.resolve(null),
@@ -18,7 +27,8 @@ vi.mock("../ipc", () => ({
     saved.set(key, value);
     return Promise.resolve();
   },
-  pathExists: (path: string) => Promise.resolve(!missing.has(path)),
+  pathExists: (path: string) =>
+    Promise.resolve(present.size > 0 ? present.has(path) : !missing.has(path)),
   pickFile: () => Promise.resolve(picked),
   probeInterpreter: () => Promise.reject(new Error("not in this test")),
   probeMl: () => Promise.reject(new Error("not in this test")),
@@ -26,8 +36,13 @@ vi.mock("../ipc", () => ({
   which: (name: string) => Promise.resolve(name === "python3" ? "/usr/bin/python3" : null),
 }));
 
-const { candidates, refreshInterpreters, runnableInterpreter, selectedInterpreter } =
-  await import("./store");
+const {
+  browseInterpreter,
+  candidates,
+  refreshInterpreters,
+  runnableInterpreter,
+  selectedInterpreter,
+} = await import("./store");
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const uvManaged: Candidate = { path: "/home/me/.local/bin/python3.14", source: "uvManaged" };
@@ -88,14 +103,55 @@ describe("the Python a run starts with", () => {
   });
 });
 
-it("saves the precise interpreter path supplied by the picker", async () => {
-  const { browseInterpreter } = await import("./store");
-  picked = "/p/other-venv/bin/python";
-  try {
-    await browseInterpreter();
-    expect(saved.get("interpreter:/p")).toBe(picked);
-    expect(selectedInterpreter()).toBe(picked);
-  } finally {
-    picked = null;
-  }
+describe("browsing for a Python", () => {
+  const browseOn = async (platform: string) => {
+    vi.stubGlobal("navigator", { platform });
+    try {
+      await browseInterpreter();
+    } finally {
+      vi.unstubAllGlobals();
+      picked = null;
+      folder = null;
+      present.clear();
+    }
+  };
+
+  it("saves the exact file chosen on Linux and Windows", async () => {
+    picked = "/p/other-venv/bin/python";
+    await browseOn("Linux x86_64");
+    expect(saved.get("interpreter:/p")).toBe("/p/other-venv/bin/python");
+    expect(selectedInterpreter()).toBe("/p/other-venv/bin/python");
+  });
+
+  it.each([
+    ["an environment", "/envs/ml", "/envs/ml/bin/python"],
+    ["an environment with only python3", "/envs/ml", "/envs/ml/bin/python3"],
+    ["its bin folder", "/envs/ml/bin", "/envs/ml/bin/python"],
+    ["a project with a hidden .venv", "/work/other", "/work/other/.venv/bin/python"],
+  ])("on a Mac, takes the Python inside %s", async (_what, chosen, python) => {
+    folder = chosen;
+    present.set(python, "file");
+    // What the Mac's file picker would have handed over instead.
+    picked = "/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9";
+    await browseOn("MacIntel");
+    expect(saved.get("interpreter:/p")).toBe(python);
+    expect(selectedInterpreter()).toBe(python);
+  });
+
+  it("on a Mac, keeps the current Python and says so when the folder has none", async () => {
+    const before = selectedInterpreter();
+    folder = "/work/notes";
+    present.set("/work/notes/python", "folder");
+    await browseOn("MacIntel");
+    expect(selectedInterpreter()).toBe(before);
+    expect(croakToast).toHaveBeenCalledWith(expect.stringContaining("no Python in notes"));
+  });
+
+  it("on a Mac, changes nothing when the picker is cancelled", async () => {
+    const before = selectedInterpreter();
+    croakToast.mockClear();
+    await browseOn("MacIntel");
+    expect(selectedInterpreter()).toBe(before);
+    expect(croakToast).not.toHaveBeenCalled();
+  });
 });

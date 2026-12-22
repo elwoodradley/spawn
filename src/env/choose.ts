@@ -44,6 +44,18 @@ export function usableSaved(saved: string | null): string | null {
 }
 
 /**
+ * Where a folder's Python can be, best first: the folder is an environment,
+ * it is the `bin` folder itself, or it is a project holding an environment
+ * (`.venv` is hidden in the Mac's folder picker, so choosing the project has
+ * to work).
+ */
+export const PYTHON_IN_FOLDER: readonly string[] = ["", ".venv", "venv", ".env"].flatMap((env) =>
+  [`${env}/bin/python`, `${env}/bin/python3`, ...(env ? [] : ["python", "python3"])].map((p) =>
+    p.replace(/^\//, ""),
+  ),
+);
+
+/**
  * What to run when the selected Python cannot be found: the project's own
  * environment first, then whatever `python3` (or `python`) is on PATH.
  * Null when there is nothing to fall back to.
