@@ -40,7 +40,7 @@
   position: absolute;
   top: 100%;
   left: 0;
-  z-index: 110;
+  z-index: 131; /* Keep transient toasts from intercepting menu clicks. */
 }
 
 .sp-menu-backdrop {
@@ -60,18 +60,30 @@
   z-index: 110;
 }
 
+/* Fixed submenus escape the scrollable parent menu. Reserve space for
+   the toolbar above the first level and clamp deeper levels independently. */
 .sp-menubar__dropdown .sp-menu {
   position: static;
+  min-width: min(220px, 100vw - 8px);
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 4em - 8px);
+  overflow-y: auto;
 }
-
 .sp-menu--sub {
-  position: absolute;
-  top: calc(-1 * var(--sp-space-xs));
-  left: 100%;
+  position: fixed;
+  width: max-content;
+  z-index: 1;
 }
-/* A submenu must not scroll: a scrolling box clips the next level, which
-   opens out of its side (View › Theme did exactly that). Long lists belong
-   in a picker instead; see `themeEntries` in app/appMenus.ts. */
+.sp-menu--sub > .sp-menu {
+  /* Leave some of the previous menu exposed so hovering File never
+     prevents reaching View on a narrow screen. */
+  max-width: calc(100vw - min(128px, 30vw));
+  max-height: calc(100vh - 8px);
+}
+.sp-menu--sub .sp-menu__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 .sp-menu__item {
   display: flex;

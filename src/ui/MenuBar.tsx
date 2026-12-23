@@ -7,7 +7,33 @@ import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "s
 
 import Icon from "./Icon";
 import { activateEntry, resolveEntry, type Menu, type MenuEntry } from "./menus";
+import { submenuPosition } from "./submenu";
 import "./MenuBar.css";
+
+// Measure after Solid has mounted the contents. Window tiling can change
+// the available space while several levels of the menu are already open.
+function placeSubmenu(menu: HTMLDivElement) {
+  onMount(() => {
+    const row = menu.parentElement!;
+    const place = () => {
+      const { left, top } = submenuPosition(
+        row.getBoundingClientRect(),
+        menu.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
+      );
+      menu.style.left = left + "px";
+      menu.style.top = top + "px";
+    };
+    place();
+    window.addEventListener("resize", place);
+    row.parentElement?.addEventListener("scroll", place);
+    onCleanup(() => {
+      window.removeEventListener("resize", place);
+      row.parentElement?.removeEventListener("scroll", place);
+    });
+  });
+}
 
 export function MenuList(props: {
   items: MenuEntry[];
@@ -62,7 +88,7 @@ export function MenuList(props: {
                 </span>
               </Show>
               <Show when={item.hasSubmenu && openSub() === i() && item.entry.kind === "submenu"}>
-                <div class="sp-menu--sub" onClick={(e) => e.stopPropagation()}>
+                <div class="sp-menu--sub" ref={placeSubmenu} onClick={(e) => e.stopPropagation()}>
                   <Show
                     when={item.entry.kind === "submenu" && item.entry.items.length > 0}
                     fallback={
