@@ -11,7 +11,14 @@
   height: 4px;
 }
 
+.sp-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sp-tab {
+  flex: none;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: var(--sp-space-sm);
@@ -34,8 +41,9 @@
 
 .sp-tab-close {
   display: inline-flex;
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 24px;
+  height: 24px;
   align-items: center;
   justify-content: center;
   border-radius: var(--sp-radius-sm);

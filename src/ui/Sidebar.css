@@ -15,6 +15,10 @@
 }
 
 .sp-sidebar-tab {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: var(--sp-space-xs) var(--sp-space-md);
   color: var(--sp-color-fg-muted);
   border-bottom: 2px solid transparent;
@@ -42,6 +46,10 @@
   flex: 1;
 }
 .sp-sidebar-collapse {
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
   align-self: center;

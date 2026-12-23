@@ -108,3 +108,16 @@
   color: var(--sp-color-fg);
   background: var(--sp-color-bg-active);
 }
+
+/* Keep the tab close button and Run reachable when tiled at large UI sizes. */
+@media (max-width: 800px) {
+  .sp-topbar__brand {
+    display: none;
+  }
+  .sp-topbar__run,
+  .sp-topbar__button,
+  .sp-topbar__menu-button,
+  .sp-topbar__files {
+    padding-inline: var(--sp-space-md);
+  }
+}

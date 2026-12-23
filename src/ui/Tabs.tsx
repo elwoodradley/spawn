@@ -24,7 +24,23 @@ export default function Tabs() {
   const [drag, setDrag] = createSignal<Drag | null>(null);
   let strip: HTMLDivElement | undefined;
 
+  // Tiling changes the strip width without changing the active file. Scroll
+  // only this strip so the page and editor keep their positions.
+  const revealActive = () => {
+    const active = strip?.querySelector<HTMLElement>(".sp-tab.is-active");
+    if (!strip || !active || !strip.clientWidth) return;
+    const bounds = strip.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+    else if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+  };
+
   onMount(() => {
+    if (strip && typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(revealActive);
+      observer.observe(strip);
+      onCleanup(() => observer.disconnect());
+    }
     const dispose = registerTabCommands();
     onCleanup(dispose);
   });
@@ -68,12 +84,7 @@ export default function Tabs() {
   // sight: a file whose tab cannot be seen looks like it is not open.
   createEffect(
     on([activeFilePath, () => tabs().length], () => {
-      queueMicrotask(() => {
-        const active = strip?.querySelector(".sp-tab.is-active");
-        if (active instanceof HTMLElement && typeof active.scrollIntoView === "function") {
-          active.scrollIntoView({ block: "nearest", inline: "nearest" });
-        }
-      });
+      queueMicrotask(revealActive);
     }),
   );
 
