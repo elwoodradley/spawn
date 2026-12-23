@@ -40,6 +40,20 @@ where
         .collect()
 }
 
+/// Hyprland can allocate a tile smaller than GTK's minimum. The oversized
+/// surface is then scaled into the tile while pointer coordinates stay
+/// unscaled. Let the compositor choose both dimensions, including stacked tiles.
+pub fn adapt_window_limits(config: &mut tauri::Config, wayland_session: bool) {
+    if cfg!(target_os = "linux") && wayland_session {
+        for window in &mut config.app.windows {
+            if window.label == "main" {
+                window.min_width = None;
+                window.min_height = None;
+            }
+        }
+    }
+}
+
 /// Whether to drop the window's title bar. Tiling window managers place and
 /// close windows themselves, so a GTK title bar with minimise / maximise /
 /// close buttons only costs a row of screen there. `SPAWN_TITLEBAR=1` keeps
@@ -163,6 +177,26 @@ mod tests {
             ("SPAWN_TITLEBAR", "1"),
             ("HYPRLAND_INSTANCE_SIGNATURE", "abc"),
         ])));
+    }
+
+    #[test]
+    fn wayland_tiles_can_shrink_below_the_desktop_minimum() {
+        let mut config = tauri::Config::default();
+        config.app.windows.push(tauri::utils::config::WindowConfig {
+            min_width: Some(720.0),
+            min_height: Some(480.0),
+            ..Default::default()
+        });
+        for session in [false, true] {
+            adapt_window_limits(&mut config, session);
+            let main = &config.app.windows[0];
+            let limits = if session && cfg!(target_os = "linux") {
+                (None, None)
+            } else {
+                (Some(720.0), Some(480.0))
+            };
+            assert_eq!((main.min_width, main.min_height), limits);
+        }
     }
 
     #[cfg(target_os = "linux")]

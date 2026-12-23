@@ -30,6 +30,12 @@ pub fn run() {
     // friends; without them uv, pyright and node are not found.
     env::locations::extend_process_path();
 
+    let mut context = tauri::generate_context!();
+    desktop::adapt_window_limits(
+        context.config_mut(),
+        std::env::var_os("WAYLAND_DISPLAY").is_some(),
+    );
+
     let builder = tauri::Builder::default();
     // Replace Tauri's default macOS menu, whose Cmd+W/H/Q bypass SPAWN.
     #[cfg(target_os = "macos")]
@@ -89,7 +95,7 @@ pub fn run() {
             desktop::watch_omarchy_theme(app.handle().clone());
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .unwrap_or_else(|err| {
             eprintln!("spawn: could not start: {err}");
             std::process::exit(1);
