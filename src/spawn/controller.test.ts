@@ -59,12 +59,18 @@ vi.mock("../editor/documents", () => ({
   isDirty: () => editor.dirty,
   saveAllDirty: () => new Promise((resolve) => setTimeout(resolve, 5)),
 }));
+let available = true;
 const pythonNote: { value: string | null } = { value: null };
 vi.mock("../env/store", () => ({
-  runnableInterpreter: () => Promise.resolve({ path: "/venv/bin/python", note: pythonNote.value }),
+  runnableInterpreter: () =>
+    Promise.resolve({ path: available ? "/venv/bin/python" : null, note: pythonNote.value }),
 }));
 vi.mock("../app/project", () => ({ resolveWorkingDirectory: () => "/proj" }));
-vi.mock("./runHistory", () => ({ recordRun: vi.fn() }));
+vi.mock(import("./runHistory"), async (original) => ({
+  ...(await original()),
+  recordRun: vi.fn(),
+}));
+vi.mock("./runStore", () => ({ appendProjectRun: vi.fn() }));
 vi.mock("../theme/store", () => ({
   currentTheme: () => ({
     plot: { background: "#000", foreground: "#fff", grid: "#333", series: [] },
@@ -91,6 +97,112 @@ beforeEach(() => {
 });
 
 describe("run controller", () => {
+  it("separates console attribution from the recorded file run and resets a new lesson", async () => {
+    const {
+      beginConsoleOutput,
+      outputSource,
+      resetExampleOutput,
+      spawnCommand,
+      elapsedMs,
+      exitCode,
+    } = await import("./controller");
+    const run = spawnFile("/proj/a.py");
+    await untilSpawned(1);
+    children[0]?.resolve();
+    await run;
+    resetExampleOutput();
+    expect(spawnCommand()?.args).toContain("/proj/a.py");
+    children[0]?.emit({ kind: "exit", code: 0, signal: null });
+    expect(outcome()).toBe("ok");
+    beginConsoleOutput("/proj/cell.py");
+    expect(outputSource()?.file).toBe("/proj/cell.py");
+    output.flush();
+    expect(output.text()).toContain("a.py");
+    resetExampleOutput();
+    expect(output.text()).toBe("");
+    expect(outputSource()).toBeNull();
+    expect(spawnCommand()).toBeNull();
+    expect(exitCode()).toBeNull();
+    expect(elapsedMs()).toBe(0);
+    expect(outcome()).toBe("none");
+    expect(recordRun).toHaveBeenCalledOnce();
+  });
+
+  it("tracks cell, clear, missing Python and the next real run independently", async () => {
+    const {
+      beginConsoleOutput,
+      clearOutput,
+      outputSource,
+      outputFilename,
+      resetExampleOutput,
+      spawnCommand,
+    } = await import("./controller");
+    const { setPoolStatus } = await import("../pool/client");
+    beginConsoleOutput("/proj/B.py");
+    output.append("stdout", "42\n");
+    output.flush();
+    for (const state of ["starting", "busy"] as const) {
+      setPoolStatus(state);
+      resetExampleOutput();
+      expect(output.text()).toContain("42");
+      expect(outputFilename()).toBe("B-output.txt");
+      expect(outputSource()?.label).toBe("Interactive Console");
+    }
+    setPoolStatus("idle");
+    clearOutput();
+    expect(output.text()).toBe("");
+    expect(outputFilename()).toBe("run-output.txt");
+    expect(outputSource()?.label).toBe("");
+    beginConsoleOutput("/proj/B.py");
+    available = false;
+    try {
+      await spawnFile("/proj/失敗.py");
+    } finally {
+      available = true;
+    }
+    expect(outputSource()?.label).toBe("No Python selected");
+    expect(outputFilename()).toBe("失敗-output.txt");
+    expect(children).toHaveLength(0);
+    expect(recordRun).not.toHaveBeenCalled();
+    beginConsoleOutput("/proj/B.py");
+    const run = spawnFile("/proj/A.py");
+    await untilSpawned(1);
+    children[0]?.resolve();
+    await run;
+    expect(outputSource()).toBeNull();
+    expect(outputFilename()).toBe("A-output.txt");
+    expect(spawnCommand()?.args).toContain("/proj/A.py");
+    children[0]?.emit({ kind: "exit", code: 0, signal: null });
+    expect(recordRun).toHaveBeenCalledOnce();
+    clearOutput();
+    expect(outputFilename()).toBe("run-output.txt");
+    expect(spawnCommand()?.args).toContain("/proj/A.py");
+    resetExampleOutput();
+    setPoolStatus("cold");
+  });
+
+  it("records a live file under its starting project after opening examples", async () => {
+    const { setBrood } = await import("../app/state");
+    const { appendProjectRun } = await import("./runStore");
+    setBrood("/lab");
+    try {
+      const run = spawnFile("/lab/A.py");
+      await untilSpawned(1);
+      children[0]?.resolve();
+      await run;
+      setBrood("/examples");
+      children[0]?.emit({ kind: "exit", code: 0, signal: null });
+      expect(recordRun).not.toHaveBeenCalled();
+      expect(appendProjectRun).toHaveBeenCalledWith(
+        "/lab",
+        expect.objectContaining({ file: "A.py", outcome: "ok" }),
+        expect.any(Number),
+      );
+    } finally {
+      setBrood(null);
+    }
+  });
+
   it("starts one process when Run is pressed twice before the first has started", async () => {
     const first = spawnFile("/proj/a.py");
     const second = spawnFile("/proj/a.py");

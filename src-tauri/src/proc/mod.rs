@@ -97,6 +97,7 @@ impl ProcRegistry {
     }
 
     /// OS pid of a live child, for signalling.
+    #[cfg(unix)]
     pub fn pid(&self, id: u32) -> Option<u32> {
         lock_or_recover(&self.procs).get(&id).and_then(|h| h.pid)
     }

@@ -1,8 +1,8 @@
 /** Things you can do with the console's text: copy it, save it. */
 import { setLastCroak } from "../app/state";
 import { toast } from "../app/toast";
-import { baseName, pickSavePath, writeText } from "../ipc";
-import { output, spawnCommand } from "../spawn/controller";
+import { baseName, confirm, pathExists, pickOutputPath, writeText } from "../ipc";
+import { output, outputFilename } from "../spawn/controller";
 
 export async function copyOutput(): Promise<void> {
   try {
@@ -17,12 +17,24 @@ export async function copyOutput(): Promise<void> {
 }
 
 export async function saveOutput(): Promise<void> {
-  const ran = spawnCommand();
-  const stem = ran ? baseName(ran.args[ran.args.length - 1] ?? "run").replace(/\.py$/, "") : "run";
-  const path = await pickSavePath(`${stem}-output.txt`);
-  if (!path) return;
+  output.flush();
+  const contents = `${output.text()}\n`;
   try {
-    await writeText(path, `${output.text()}\n`);
+    const target = await pickOutputPath(outputFilename());
+    if (!target) return;
+    const { path, normalized } = target;
+    // A file appearing after the existence check must also be protected.
+    const createNew = normalized && !(await pathExists(path));
+    if (
+      normalized &&
+      !createNew &&
+      !(await confirm(`${path} already exists. Replace it with this output?`, {
+        yes: "Replace",
+        no: "Cancel",
+      }))
+    )
+      return;
+    await writeText(path, contents, createNew);
     toast(`Saved the output to ${baseName(path)}`, { kind: "success" });
   } catch (err) {
     setLastCroak(

@@ -53,6 +53,15 @@ function trim(text: string): string {
   return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
 }
 
+/** Round once, like the transcript and status bar, before splitting minutes. */
+export function formatElapsed(ms: number): string {
+  const rounded = (ms / 1000).toFixed(1);
+  const minutes = Math.floor(Number(rounded) / 60);
+  if (!minutes) return `${rounded}s`;
+  const seconds = (Number(rounded) % 60).toFixed(1);
+  return `${minutes}:${seconds.padStart(4, "0")}`;
+}
+
 export function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds)) return "–";
   const s = Math.max(0, Math.round(seconds));

@@ -35,7 +35,7 @@ export default function MissingBanner() {
               Run pyright through uv (downloads ~250 MB once)
             </button>
           </Show>
-          <button class="sp-missing__btn" onClick={() => void runCommand("settings.open")}>
+          <button class="sp-missing__btn" onClick={() => void runCommand("settings.codeHelp")}>
             Settings
           </button>
           <button

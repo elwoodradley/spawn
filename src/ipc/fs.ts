@@ -49,8 +49,8 @@ export function readText(path: string): Promise<string> {
   return readTextFile(path);
 }
 
-export function writeText(path: string, contents: string): Promise<void> {
-  return writeTextFile(path, contents);
+export function writeText(path: string, contents: string, createNew = false): Promise<void> {
+  return writeTextFile(path, contents, { createNew });
 }
 
 /** Write binary contents (a saved figure, for example). */

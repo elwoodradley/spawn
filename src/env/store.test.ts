@@ -71,6 +71,32 @@ describe("refreshing the list of Pythons", () => {
     expect(candidates().some((c) => c.source === "broodVenv")).toBe(true);
   });
 
+  it("ignores unavailable Store aliases even when saved or returned by discovery", async () => {
+    const alias = "C:/Users/student/AppData/Local/Microsoft/WindowsApps/python3.exe";
+    saved.set("interpreter:/p", alias);
+    invalid.add(alias);
+    probe.mockClear();
+    const run = refreshInterpreters("/p");
+    await tick();
+    waiting.get("/p")?.([{ path: alias, source: "path" }, venv]);
+    await run;
+    expect(candidates()).toEqual([venv]);
+    expect(selectedInterpreter()).toBe(venv.path);
+    expect(probe).toHaveBeenCalledWith(alias);
+    invalid.delete(alias);
+  });
+
+  it.each(["python.exe", "python3.exe"])("keeps a working saved WindowsApps %s", async (name) => {
+    const path = "C:/Users/student/AppData/Local/Microsoft/WindowsApps/" + name;
+    saved.set("interpreter:/p", path);
+    const run = refreshInterpreters("/p");
+    await tick();
+    waiting.get("/p")?.([venv]);
+    await run;
+    expect(selectedInterpreter()).toBe(path);
+    expect(candidates()).toContainEqual({ path, source: "custom" });
+  });
+
   it("keeps the choice saved for the project", async () => {
     saved.set("interpreter:/p", "/usr/bin/python3");
     const run = refreshInterpreters("/p");
@@ -123,9 +149,25 @@ describe("browsing for a Python", () => {
     }
   };
 
+  it("keeps the previous choice when a browsed shortcut fails its probe", async () => {
+    picked = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe";
+    invalid.add(picked);
+    probe.mockClear();
+    const before = selectedInterpreter();
+    await browseOn("Win32");
+    expect(probe).toHaveBeenCalledOnce();
+    expect(selectedInterpreter()).toBe(before);
+    expect(croakToast).toHaveBeenCalledWith(expect.stringContaining("unchanged"));
+  });
+
   it.each([
     ["Linux x86_64", "/p/other-venv/bin/python"],
     ["Win32", "C:/env/Scripts/python.exe"],
+    ["Win32", "C:/Users/student/AppData/Local/Microsoft/WindowsApps/python.exe"],
+    [
+      "Win32",
+      "C:/Users/student/AppData/Local/Microsoft/WindowsApps/PythonSoftwareFoundation.PythonManager_3847v3x7pw1km/python.exe",
+    ],
   ])("saves the exact file on %s", async (platform, path) => {
     picked = path;
     await browseOn(platform);

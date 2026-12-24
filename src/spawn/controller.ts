@@ -30,11 +30,14 @@ import {
   type ProcEvent,
   type ProcHandle,
 } from "../ipc";
+import { poolStatus } from "../pool/client";
 import { freshLabel } from "../pool/labels";
 import { currentTheme } from "../theme/store";
 import { FigureStream } from "./figures";
 import { MetricsModel } from "./metrics";
-import { recordRun, type RunLaunch, type RunSnapshot } from "./runHistory";
+import { brood } from "../app/state";
+import { appendProjectRun } from "./runStore";
+import { makeRunRecord, recordRun, type RunLaunch, type RunSnapshot } from "./runHistory";
 import { OutputModel } from "./output";
 
 export type SpawnStatus = "idle" | "running";
@@ -80,6 +83,49 @@ export function applyRunPatterns(patterns: readonly RunPattern[]): void {
 
 const [spawnStatus, setSpawnStatus] = createSignal<SpawnStatus>("idle");
 const [spawnCommand, setSpawnCommand] = createSignal<SpawnCommand | null>(null);
+// The last file run still owns its metrics and history while the console
+// writes to the same transcript. Keep its command out of the cell header.
+type OutputSource = { file: string | null; label: string };
+const [outputSource, setOutputSource] = createSignal<OutputSource | null>(null);
+export { outputSource };
+
+export function outputFilename(): string {
+  const source = outputSource();
+  const file = source ? source.file : spawnCommand()?.args.at(-1);
+  return (file ? baseName(file).replace(/\.pyw?$/i, "") : "run") + "-output.txt";
+}
+
+function outputBusy(): boolean {
+  return (
+    starting ||
+    spawnStatus() === "running" ||
+    poolStatus() === "starting" ||
+    poolStatus() === "busy"
+  );
+}
+
+export function clearOutput(): void {
+  output.clear();
+  // Keep metrics and recorded runs. A live writer still owns its next line.
+  if (!outputBusy()) setOutputSource({ file: null, label: "" });
+}
+
+export function beginConsoleOutput(file: string | null): void {
+  setOutputSource({ file, label: "Interactive Console" });
+}
+
+export function resetExampleOutput(): void {
+  if (outputBusy()) return;
+  output.clear();
+  setOutputSource(null);
+  setSpawnCommand(null);
+  setExitCode(null);
+  setElapsedMs(0);
+  setOutcome("none");
+  setChartsShown(0);
+  metrics.reset();
+}
+
 const [elapsedMs, setElapsedMs] = createSignal(0);
 const [exitCode, setExitCode] = createSignal<number | null>(null);
 const [outcome, setOutcome] = createSignal<SpawnOutcome>("none");
@@ -96,6 +142,7 @@ let handle: ProcHandle | null = null;
 let starting = false;
 let stoppedByUser = false;
 let startedAt = 0;
+let runProject: string | null = null;
 /** Charts the running program shows, taken out of its stdout. */
 let figures = new FigureStream();
 /** Whether the running program has written anything yet. */
@@ -115,6 +162,7 @@ export async function spawnFile(path: string): Promise<void> {
     return;
   }
   starting = true;
+  runProject = brood();
   try {
     await startRun(path);
   } finally {
@@ -130,6 +178,7 @@ async function startRun(path: string): Promise<void> {
 
   const { path: program, note } = await runnableInterpreter();
   if (!program) {
+    setOutputSource({ file: path, label: "No Python selected" });
     output.append(
       "croak",
       "SPAWN does not know which Python to use yet. Click the Python version at the bottom right to choose one.\n",
@@ -145,6 +194,7 @@ async function startRun(path: string): Promise<void> {
   // editor can hold changes this run does not include.
   ranSavedVersion = isDirty(path);
   snapshot = await takeSnapshot(launch);
+  setOutputSource(null);
   setSpawnCommand(command);
   setExitCode(null);
   setOutcome("none");
@@ -375,22 +425,22 @@ function snapshotRun(): void {
   const ran = spawnCommand();
   const kind = outcome();
   if (!ran || kind === "none") return;
-  recordRun(
-    {
-      startedAt,
-      file: baseName(ran.args[ran.args.length - 1] ?? ""),
-      command: `${baseName(ran.program)} ${ran.args.map(baseName).join(" ")}`,
-      durationMs: elapsedMs(),
-      outcome: kind,
-      series: metrics.series,
-      snapshot: snapshot ?? undefined,
-      launch: launch ?? undefined,
-      ...(ranSavedVersion ? { ranSavedVersion: true } : {}),
-      exitCode: exitCode(),
-      xUnit: metrics.xUnit(),
-    },
-    settings().run.keepRuns,
-  );
+  const run: Parameters<typeof recordRun>[0] = {
+    startedAt,
+    file: baseName(ran.args[ran.args.length - 1] ?? ""),
+    command: `${baseName(ran.program)} ${ran.args.map(baseName).join(" ")}`,
+    durationMs: elapsedMs(),
+    outcome: kind,
+    series: metrics.series,
+    snapshot: snapshot ?? undefined,
+    launch: launch ?? undefined,
+    ...(ranSavedVersion ? { ranSavedVersion: true } : {}),
+    exitCode: exitCode(),
+    xUnit: metrics.xUnit(),
+  };
+  const keep = settings().run.keepRuns;
+  if (runProject === brood()) recordRun(run, keep);
+  else if (runProject && keep > 0) void appendProjectRun(runProject, makeRunRecord(run), keep);
 }
 
 /** How the current (or last) run was started. */

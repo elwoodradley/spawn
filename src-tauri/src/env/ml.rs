@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
-use super::quiet;
+use super::probe_output;
 use crate::error::{Error, Result};
 
 /// What the ML stack in an interpreter looks like. Every field is optional
@@ -38,15 +38,16 @@ const ML_PROBE: &str = include_str!("ml_probe.py");
 #[tauri::command]
 pub async fn env_probe_ml(python: String) -> Result<MlInfo> {
     let mut cmd = Command::new(&python);
-    quiet(&mut cmd)
-        .args(["-c", ML_PROBE])
-        .env("PYTHONWARNINGS", "ignore")
-        .kill_on_drop(true);
-    let output = tokio::time::timeout(ML_PROBE_TIMEOUT, cmd.output())
+    cmd.args(["-c", ML_PROBE]).env("PYTHONWARNINGS", "ignore");
+    let output = probe_output(&mut cmd, ML_PROBE_TIMEOUT)
         .await
-        .map_err(|_| {
-            Error::Message(format!("{python} took too long to import its ML packages"))
-        })??;
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::TimedOut {
+                Error::Message(format!("{python} took too long to import its ML packages"))
+            } else {
+                Error::Io(error)
+            }
+        })?;
     if !output.status.success() {
         return Err(Error::Message(format!(
             "{python} could not run the ML probe: {}",

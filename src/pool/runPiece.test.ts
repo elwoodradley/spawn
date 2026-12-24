@@ -16,6 +16,7 @@ vi.mock("../output/OutputPanel", () => ({ showOutputTab: vi.fn() }));
 vi.mock("../spawn/controller", () => {
   let block = 0;
   return {
+    beginConsoleOutput: vi.fn(),
     output: {
       beginBlock: (label: string) => {
         log.push(`label: ${label}`);
@@ -59,6 +60,9 @@ describe("sending pieces to the console", () => {
     const done = runPiece(piece("x = 1", 2));
     expect(execLog().records.map((r) => r.status)).toEqual(["running"]);
     await tick();
+    expect((await import("../spawn/controller")).beginConsoleOutput).toHaveBeenCalledWith(
+      "/proj/train.py",
+    );
     expect(log).toEqual([
       "label: Cell · lines 2 to 3 · the console remembers variables",
       "exec: x = 1",

@@ -31,7 +31,7 @@ import { isViewerPath } from "../viewer/docx";
 import { poolStatus } from "../pool/client";
 import { lspDetail, lspStatus } from "../lsp/server";
 import { poolClickCommand, poolLabel, poolTitle } from "../pool/status";
-import { elapsedMs, outcome, spawnStatus } from "../spawn/controller";
+import { outputSource, elapsedMs, outcome, spawnStatus } from "../spawn/controller";
 import { currentTheme } from "../theme/store";
 import FindInFiles from "./FindInFiles";
 import QuickOpen from "./QuickOpen";
@@ -89,7 +89,7 @@ const CODE_HELP_LABELS: Record<LspState, string> = {
 };
 
 const CODE_HELP_TITLES: Record<LspState, string> = {
-  off: "Suggestions while you type and underlined mistakes are turned off in Settings.\nClick to try starting them.",
+  off: "Suggestions while you type and underlined mistakes are turned off in Settings.\nClick to open Code help settings.",
   missing:
     "Suggestions while you type and underlined mistakes need a helper program called pyright, which is not installed.\nClick to set it up in Settings.",
   starting: "Code help (pyright) is starting.",
@@ -101,6 +101,8 @@ const CODE_HELP_TITLES: Record<LspState, string> = {
 export default function StatusBar() {
   const spawnLabel = () => {
     if (spawnStatus() === "running") return `running · ${(elapsedMs() / 1000).toFixed(1)}s`;
+    const source = outputSource();
+    if (source) return source.label || "ready to run";
     switch (outcome()) {
       case "ok":
         return "finished";
@@ -131,7 +133,10 @@ export default function StatusBar() {
   const lineReference = () => settings().editor.lineLengthReference;
 
   return (
-    <footer class="sp-statusbar sp-no-print" classList={{ [`is-${outcome()}`]: true }}>
+    <footer
+      class="sp-statusbar sp-no-print"
+      classList={{ [`is-${outputSource() ? "none" : outcome()}`]: true }}
+    >
       <div class="sp-statusbar__group">
         <button
           class="sp-statusbar__item sp-statusbar__button sp-statusbar__item--detail"
@@ -154,7 +159,11 @@ export default function StatusBar() {
           classList={{ [`is-${lspStatus()}`]: true }}
           title={`${CODE_HELP_TITLES[lspStatus()]}${lspDetail() ? `\n${lspDetail()}` : ""}`}
           onClick={() =>
-            void runCommand(lspStatus() === "missing" ? "settings.open" : "lsp.restart")
+            void runCommand(
+              lspStatus() === "missing" || lspStatus() === "off"
+                ? "settings.codeHelp"
+                : "lsp.restart",
+            )
           }
         >
           <span class="sp-statusbar__dot" aria-hidden="true" />

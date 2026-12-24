@@ -19,7 +19,7 @@ import { cellAt, cellCode, parseCells, type CellRange, type DocLike } from "../e
 import { saveAllDirty } from "../editor/documents";
 import { baseName } from "../ipc";
 import { showOutputTab } from "../output/OutputPanel";
-import { output } from "../spawn/controller";
+import { beginConsoleOutput, output } from "../spawn/controller";
 import type { ExecScope } from "./cellState";
 import { pool } from "./client";
 import { trackBlock, trackDone, trackReset, trackSent } from "./execTracker";
@@ -109,6 +109,7 @@ async function send(piece: Piece, file: string | null, seq: number): Promise<boo
       startLine: piece.startLine,
       endLine: piece.endLine,
     });
+    beginConsoleOutput(file);
     trackBlock(seq, output.beginBlock(label, "console"));
     const result = await pool().exec({
       code: piece.code,

@@ -108,7 +108,9 @@ export default function EditorPane() {
         onChange={(v) => set({ inlineValues: v })}
       />
 
-      <h3>Code help</h3>
+      <h3 id="sp-code-help" tabIndex={-1}>
+        Code help
+      </h3>
       <p class="sp-settings__hint">
         Suggestions while you type, mistakes underlined, and a short description when you hover over
         a name. These come from a helper program called pyright. Status: {lspStatus()}

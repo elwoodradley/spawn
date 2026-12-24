@@ -31,6 +31,23 @@ export async function pickSavePath(defaultPath?: string): Promise<string | null>
   return save({ defaultPath, filters: [{ name: "Python", extensions: ["py"] }] });
 }
 
+/** Only the exact name returned by the dialog has native overwrite protection. */
+export async function pickOutputPath(defaultPath: string): Promise<{
+  path: string;
+  normalized: boolean;
+} | null> {
+  const path = await save({
+    defaultPath,
+    filters: [
+      { name: "Plain text", extensions: ["txt"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (!path) return null;
+  const normalized = !/\.[^./\\]+$/.test(path);
+  return { path: normalized ? path.replace(/\.*$/, ".txt") : path, normalized };
+}
+
 /** Save dialog for an image export; `ext` is `png` or `svg`. */
 export async function pickSaveImage(
   defaultName: string,

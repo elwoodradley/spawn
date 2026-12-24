@@ -161,6 +161,13 @@ export function recordRun(
     setRuns([]);
     return null;
   }
+  const record = makeRunRecord(run);
+  setRuns((list) => capRuns([...list, record], keep));
+  return record;
+}
+
+/** Freeze metrics immediately, even when the originating project has closed. */
+export function makeRunRecord(run: Parameters<typeof recordRun>[0]): RunRecord {
   const record: RunRecord = {
     ...run,
     id: ++nextId,
@@ -175,7 +182,6 @@ export function recordRun(
     })),
   };
   if (run.snapshot) record.snapshot = capSnapshot(run.snapshot);
-  setRuns((list) => capRuns([...list, record], keep));
   return record;
 }
 

@@ -26,7 +26,7 @@ import { openFindInFiles } from "../ui/FindInFiles";
 import { openQuickOpen } from "../ui/QuickOpen";
 import {
   applyRunPatterns,
-  output,
+  clearOutput,
   requestStdinFocus,
   spawnFile,
   spawnStatus,
@@ -66,7 +66,7 @@ export function registerSpawnCommands(): () => void {
     {
       id: "output.clear",
       title: "Results: clear the output",
-      run: () => output.clear(),
+      run: clearOutput,
     },
     {
       id: "output.clearRunHistory",

@@ -17,6 +17,7 @@ import { baseName } from "../ipc";
 import NudgeBar from "../nudges/NudgeBar";
 import {
   chartsShown,
+  outputSource,
   elapsedMs,
   exitCode,
   metrics,
@@ -31,6 +32,7 @@ import { showContextMenu } from "../ui/ContextMenu";
 import Character, { characterForRun } from "../ui/Character";
 import Icon from "../ui/Icon";
 import { cmd, separator, type MenuEntry } from "../ui/menus";
+import { formatElapsed } from "./chart";
 import OutputConsole from "./OutputConsole";
 import "./OutputPanel.css";
 import RunPanel from "./RunPanel";
@@ -135,7 +137,10 @@ export default function OutputPanel() {
     }),
   );
 
+  const override = () => (tab() === "output" ? outputSource() : null);
   const commandLabel = () => {
+    const source = override();
+    if (source) return source.file ? `${baseName(source.file)} · ${source.label}` : source.label;
     const ran = spawnCommand();
     if (!ran) return "";
     const file = baseName(ran.args[ran.args.length - 1] ?? "");
@@ -144,6 +149,8 @@ export default function OutputPanel() {
 
   // The exact command, folder and exit code, for whoever needs them.
   const commandTitle = () => {
+    const source = override();
+    if (source) return source.file ?? source.label;
     const ran = spawnCommand();
     if (!ran) return "";
     const code = exitCode();
@@ -151,7 +158,9 @@ export default function OutputPanel() {
     return `${ran.program} ${ran.args.join(" ")}\nin ${ran.cwd}${ended}`;
   };
 
-  const dotState = () => (spawnStatus() === "running" ? "running" : outcome());
+  const running = () => !override() && spawnStatus() === "running";
+  const result = () => (override() ? "none" : outcome());
+  const dotState = () => (running() ? "running" : result());
 
   const linesLabel = () => {
     const dropped = output.dropped();
@@ -188,12 +197,12 @@ export default function OutputPanel() {
           when={settings().ui.character}
           fallback={<span class="sp-output__dot" classList={{ [`is-${dotState()}`]: true }} />}
         >
-          <Character state={characterForRun(spawnStatus() === "running", outcome())} size={18} />
+          <Character state={characterForRun(running(), result())} size={18} />
         </Show>
         <span class="sp-output__command mono" title={commandTitle()}>
           {commandLabel()}
         </span>
-        <Show when={spawnCommand()}>
+        <Show when={!override() && spawnCommand()}>
           <span class="sp-output__meta">{formatElapsed(elapsedMs())}</span>
         </Show>
         <Show when={linesLabel()}>
@@ -277,14 +286,4 @@ function TabButton(props: { id: Tab; label: string; current: Tab; badge?: number
       </Show>
     </button>
   );
-}
-
-export function formatElapsed(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  const tenths = Math.floor((ms % 1000) / 100);
-  return minutes > 0
-    ? `${minutes}:${String(seconds).padStart(2, "0")}.${tenths}`
-    : `${seconds}.${tenths}s`;
 }

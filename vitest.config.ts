@@ -2,7 +2,8 @@ import solid from "vite-plugin-solid";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [solid()],
+  // Vitest serves modules without a browser HMR client. Keep Solid's JSX transform.
+  plugins: [solid({ hot: false })],
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
     environment: "node",

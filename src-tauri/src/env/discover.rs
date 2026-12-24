@@ -85,7 +85,7 @@ pub async fn discover(project: Option<&str>) -> Vec<Candidate> {
     }
 
     for name in ["python3", "python"] {
-        if let Some(python) = find_on_path(name) {
+        if let Some(python) = find_on_path(name).await {
             let source = classify(&python, uv_dir.as_deref());
             let source = if source == CandidateSource::UvManaged {
                 source
@@ -228,6 +228,13 @@ pub fn classify_path_or_system(path: &Path) -> CandidateSource {
 /// `3.13.2` from `cpython-3.13.2-macos-aarch64-none`, `.pyenv/versions/3.12.1`,
 /// or `python3.13`; `None` when the path does not say.
 pub fn version_from_path(path: &str) -> Option<String> {
+    fn complete(version: &str, parts: usize) -> bool {
+        version.starts_with("3.")
+            && version.split('.').count() == parts
+            && version
+                .split('.')
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    }
     let text = path.replace('\\', "/");
     // cpython-3.13.2-... (uv) or a bare 3.12.1 segment (pyenv)
     for seg in text.split('/') {
@@ -236,12 +243,13 @@ pub fn version_from_path(path: &str) -> Option<String> {
             .chars()
             .take_while(|c| c.is_ascii_digit() || *c == '.')
             .collect();
-        if digits.matches('.').count() == 2 && digits.starts_with('3') {
-            return Some(digits.trim_end_matches('.').to_owned());
+        if complete(&digits, 3) {
+            return Some(digits);
         }
     }
     // python3.13 / python@3.13
     let name = text.rsplit('/').next().unwrap_or("");
+    let name = name.strip_suffix(".exe").unwrap_or(name);
     let rest = name
         .strip_prefix("python@")
         .or_else(|| name.strip_prefix("python"))?;
@@ -249,7 +257,7 @@ pub fn version_from_path(path: &str) -> Option<String> {
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '.')
         .collect();
-    (digits.matches('.').count() == 1 && digits.starts_with('3')).then_some(digits)
+    complete(&digits, 2).then_some(digits)
 }
 
 fn homebrew_pythons() -> Vec<String> {
@@ -307,7 +315,7 @@ fn pyenv_pythons() -> Vec<String> {
 }
 
 async fn uv(args: &[&str], cwd: Option<&str>) -> Option<String> {
-    let uv = find_on_path("uv")?;
+    let uv = find_on_path("uv").await?;
     let mut cmd = Command::new(uv);
     cmd.args(args);
     match cwd {
@@ -412,6 +420,9 @@ mod tests {
             Some("3.13".into())
         );
         assert_eq!(version_from_path("/usr/bin/python3"), None);
+        assert_eq!(version_from_path(r"C:\Tools\python3.exe"), None);
+        assert_eq!(version_from_path("python3.13.exe").as_deref(), Some("3.13"));
+        assert_eq!(version_from_path("3..4/bin/python"), None);
     }
 
     #[test]
@@ -425,18 +436,21 @@ mod tests {
 
     #[test]
     fn makes_shortened_paths_absolute() {
-        let home = Path::new("/home/me");
+        let root = std::env::temp_dir();
+        let home = root.as_path();
         // What uv prints when it is run from the home folder.
         assert_eq!(
             absolute(".local/bin/python3.14", home),
-            "/home/me/.local/bin/python3.14"
+            home.join(".local/bin/python3.14").to_string_lossy()
         );
         assert_eq!(
-            absolute("./.venv/bin/python", Path::new("/p")),
-            "/p/.venv/bin/python"
+            absolute("./.venv/bin/python", home),
+            home.join(".venv/bin/python").to_string_lossy()
         );
         // Already absolute: untouched, whatever the base.
-        assert_eq!(absolute("/usr/bin/python3", home), "/usr/bin/python3");
+        let full = root.join("bin").join("python3");
+        let full = full.to_string_lossy();
+        assert_eq!(absolute(&full, Path::new("elsewhere")), full);
     }
 
     #[test]

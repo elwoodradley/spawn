@@ -7,6 +7,7 @@ import {
   fitRange,
   formatBytes,
   formatDuration,
+  formatElapsed,
   formatGap,
   formatRate,
   formatValue,
@@ -350,4 +351,10 @@ describe("units", () => {
     expect(boundedRange("Accuracy", [90, 120], range, "%")).toEqual(range);
     expect(boundedRange("Growth", [90, 99.5], range, "%")).toEqual(range);
   });
+});
+
+it("rounds the header like the transcript, carrying into the next minute", () => {
+  expect(formatElapsed(72)).toBe("0.1s");
+  expect(formatElapsed(59990)).toBe("1:00.0");
+  expect(formatElapsed(61360)).toBe("1:01.4");
 });

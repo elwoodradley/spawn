@@ -12,6 +12,14 @@ async function zoomTo(zoom: number): Promise<void> {
 }
 
 export const viewCommands: Command[] = [
+  {
+    id: "settings.codeHelp",
+    title: "Code help settings",
+    run: () => {
+      openSettings("editor");
+      queueMicrotask(() => document.getElementById("sp-code-help")?.focus());
+    },
+  },
   { id: "settings.open", title: "Settings", keys: "Mod-,", run: () => openSettings() },
   {
     id: "view.zoomIn",

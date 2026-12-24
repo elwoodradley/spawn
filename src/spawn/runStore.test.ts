@@ -2,12 +2,27 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MAX_KEPT_RUNS, restoreRuns, runs, type RunRecord } from "./runHistory";
 import {
+  appendProjectRun,
+  loadRunHistory,
+  saveRunHistory,
   clearHistoryMessage,
   clearRunHistory,
   MAX_STORED_PROJECTS,
   parseHistory,
   withProject,
 } from "./runStore";
+
+vi.mock(import("../ipc"), async (original) => {
+  let storage: unknown = {};
+  return {
+    ...(await original()),
+    getRunHistory: () => Promise.resolve(storage),
+    setRunHistory: (value: unknown) => {
+      storage = value;
+      return Promise.resolve();
+    },
+  };
+});
 
 const rec = (id: number): RunRecord => ({
   id,
@@ -19,6 +34,14 @@ const rec = (id: number): RunRecord => ({
   series: [{ name: "loss", points: [{ step: 1, value: 0.5 }] }],
   finals: { loss: 0.5 },
   snapshot: { path: "/p/train.py", code: "x = 1", python: "py", cwd: "/p", args: ["-u"] },
+});
+
+it("queues a late run behind project saves and reads it back without changing another project", async () => {
+  void saveRunHistory("/lab", [rec(1), rec(2)]);
+  void saveRunHistory("/examples", [rec(9)]);
+  void appendProjectRun("/lab", rec(3), 2);
+  expect((await loadRunHistory("/lab")).map((r) => r.id)).toEqual([2, 3]);
+  expect((await loadRunHistory("/examples")).map((r) => r.id)).toEqual([9]);
 });
 
 describe("parseHistory", () => {

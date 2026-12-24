@@ -54,6 +54,7 @@ async fn move_to_trash(target: &Path) -> Result<()> {
 #[cfg(all(unix, not(target_os = "macos")))]
 async fn move_to_trash(target: &Path) -> Result<()> {
     let gio = crate::env::find_on_path("gio")
+        .await
         .ok_or_else(|| Error::Message("the gio tool is not installed".into()))?;
     let output = tokio::process::Command::new(gio)
         .arg("trash")

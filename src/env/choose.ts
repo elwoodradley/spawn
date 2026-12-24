@@ -43,6 +43,11 @@ export function usableSaved(saved: string | null): string | null {
   return saved !== null && isAbsolutePath(saved) ? saved : null;
 }
 
+/** Generic aliases need a successful argument-based Python probe. */
+export function isPythonAlias(path: string): boolean {
+  return /^(?:[a-z]:|\\\\).*?[\\/]WindowsApps[\\/]python3?\.exe$/i.test(path);
+}
+
 /** A project may also contain unrelated files called python or bin/python.
  * Only search the selected folder itself when its role is explicit. */
 export function pythonLocations(environment: boolean, bin: boolean): string[] {

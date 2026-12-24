@@ -16,8 +16,31 @@
   text-overflow: ellipsis;
 }
 
+.sp-tabs-step {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  color: var(--sp-color-fg-muted);
+}
+
+.sp-tabs-step:hover {
+  background: var(--sp-color-bg-hover);
+  color: var(--sp-color-fg);
+}
+
+.sp-tabs.has-overflow {
+  scroll-snap-type: x mandatory;
+}
+
+.sp-tabs.has-overflow .sp-tab {
+  flex: 0 0 var(--tab-width);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
 .sp-tab {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: min(100%, 100px);
   max-width: 100%;
   display: flex;
   align-items: center;

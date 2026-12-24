@@ -8,9 +8,10 @@
  * `installRunHistory()` wires it to the open project: when the project
  * changes the list is swapped, and every change to the list is written back.
  */
-import { createEffect, createRoot, on } from "solid-js";
+import { createEffect, createRoot, on, onCleanup } from "solid-js";
 import { z } from "zod";
 
+import { settings } from "../app/settings";
 import { brood } from "../app/state";
 import { confirm, getRunHistory, setRunHistory } from "../ipc";
 import {
@@ -109,6 +110,7 @@ export function withProject(
 
 export async function loadRunHistory(root: string): Promise<RunRecord[]> {
   try {
+    await queue;
     const history = parseHistory(await getRunHistory());
     return history[root]?.runs ?? [];
   } catch {
@@ -120,9 +122,21 @@ let queue: Promise<void> = Promise.resolve();
 
 /** Read-modify-write the map; calls are serialised so none clobbers another. */
 export function saveRunHistory(root: string, list: readonly RunRecord[]): Promise<void> {
+  return updateHistory(root, () => list);
+}
+
+/** A process can finish after another project has replaced the visible history. */
+export function appendProjectRun(root: string, run: RunRecord, keep: number): Promise<void> {
+  return updateHistory(root, (previous) => capRuns([...previous, run], keep));
+}
+
+function updateHistory(
+  root: string,
+  update: (runs: readonly RunRecord[]) => readonly RunRecord[],
+): Promise<void> {
   queue = queue.then(async () => {
     const history = parseHistory(await getRunHistory());
-    await setRunHistory(withProject(history, root, list));
+    await setRunHistory(withProject(history, root, update(history[root]?.runs ?? [])));
   }, undefined);
   queue = queue.catch(() => undefined);
   return queue;
@@ -146,22 +160,55 @@ export async function clearRunHistory(ask: typeof confirm = confirm): Promise<bo
   return true;
 }
 
+/** On a cold start a new run may have been numbered before the stored ids arrived. */
+function mergePending(
+  previous: readonly RunRecord[],
+  pending: readonly RunRecord[],
+  keep: number,
+): RunRecord[] {
+  let last = Math.max(0, ...previous.map((run) => run.id));
+  const added = pending.map((run) => {
+    last = Math.max(last + 1, run.id);
+    return last === run.id ? run : { ...run, id: last };
+  });
+  return capRuns([...previous, ...added], keep);
+}
+
 /**
  * Swap the kept runs when the project changes and save them when they
  * change. Called once from App on mount, like the project settings.
  */
 export function installRunHistory(): () => void {
   return createRoot((dispose) => {
-    let current: string | null = null;
+    let ready: string | null = null;
     createEffect(
       on(brood, (root) => {
-        current = root;
-        if (!root) {
-          restoreRuns([]);
-          return;
-        }
+        // Until the read finishes, runs() holds only completions for this
+        // visit. Never write this partial list over the project's history.
+        ready = null;
+        restoreRuns([]);
+        if (!root) return;
+        let cancelled = false;
+        onCleanup(() => {
+          cancelled = true;
+          // A second switch can happen before even the first read returns.
+          // Append to the stored list through the same queue as normal saves.
+          if (!ready && runs().length) {
+            const pending = runs();
+            const keep = settings().run.keepRuns;
+            void updateHistory(root, (previous) => mergePending(previous, pending, keep));
+          }
+        });
         void loadRunHistory(root).then((list) => {
-          if (current === root) restoreRuns(list);
+          // Each visit owns its own cancellation flag, including A → B → A.
+          if (cancelled) return;
+          const pending = runs();
+          const merged = pending.length
+            ? mergePending(list, pending, settings().run.keepRuns)
+            : list;
+          restoreRuns(merged);
+          ready = root;
+          if (pending.length) void saveRunHistory(root, merged);
         });
       }),
     );
@@ -169,7 +216,7 @@ export function installRunHistory(): () => void {
       on(
         runs,
         (list) => {
-          if (current) void saveRunHistory(current, list);
+          if (ready) void saveRunHistory(ready, list);
         },
         { defer: true },
       ),

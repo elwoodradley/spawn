@@ -12,7 +12,13 @@ import { createSignal } from "solid-js";
 import { isMac } from "../app/keybindings";
 import { brood } from "../app/state";
 import { croakToast } from "../app/toast";
-import { chooseInterpreter, fallbackInterpreter, pythonLocations, usableSaved } from "./choose";
+import {
+  chooseInterpreter,
+  fallbackInterpreter,
+  isPythonAlias,
+  pythonLocations,
+  usableSaved,
+} from "./choose";
 import {
   baseName,
   discoverInterpreters,
@@ -118,9 +124,25 @@ export async function refreshInterpreters(root: string | null): Promise<void> {
     if (saved && !list.some((c) => c.path === saved) && (await pathExists(saved))) {
       list.push({ path: saved, source: "custom" });
     }
-    setCandidates(list);
-    const choice = chooseInterpreter(list, saved);
-    await selectInterpreter(choice.path, false);
+    // A saved alias may now be owned by App Installer. Validate before
+    // publishing it to Run, even when it came from an external discovery tool.
+    const verified = new Map<string, PythonInfo>();
+    for (const { path } of list) {
+      if (!isPythonAlias(path)) continue;
+      try {
+        verified.set(path, await probeInterpreter(path));
+      } catch {
+        if (mine === refreshCount && saved === path)
+          croakToast(
+            "The saved Windows Python shortcut is unavailable. Choose an installed Python.",
+          );
+      }
+    }
+    if (mine !== refreshCount) return;
+    const available = list.filter(({ path }) => !isPythonAlias(path) || verified.has(path));
+    setCandidates(available);
+    const choice = chooseInterpreter(available, saved);
+    await selectInterpreter(choice.path, false, verified.get(choice.path ?? ""));
   } catch (err) {
     if (mine === refreshCount) setEnvError(describe(err));
   } finally {

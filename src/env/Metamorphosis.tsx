@@ -119,7 +119,10 @@ export default function Metamorphosis() {
                   <Show
                     when={candidate.path === selectedInterpreter() && interpreterInfo()}
                     fallback={
-                      <Show when={candidate.version}>
+                      <Show
+                        when={candidate.version}
+                        fallback={<span class="sp-meta__version">Version unknown</span>}
+                      >
                         {(v) => <span class="sp-meta__version">Python {v()}</span>}
                       </Show>
                     }

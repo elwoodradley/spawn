@@ -19,6 +19,7 @@
 import { documentDir } from "@tauri-apps/api/path";
 
 import { joinPath, makeDir, pathExists, renamePath, writeText } from "../ipc";
+import { resetExampleOutput } from "../spawn/controller";
 import { openBrood, openFile } from "./state";
 
 const beginner = import.meta.glob<string>("../../examples/beginner/*.py", {
@@ -54,7 +55,7 @@ function named(sources: Record<string, string>, folder = ""): ExampleFile[] {
   return Object.entries(sources)
     .map(([path, text]) => {
       const file = path.slice(path.lastIndexOf("/") + 1);
-      return { name: folder ? `${folder}/${file}` : file, text };
+      return { name: folder ? `${folder}/${file}` : file, text: text.replace(/\r\n/g, "\n") };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -113,4 +114,5 @@ export async function openExamples(set: ExampleSet = "basics"): Promise<void> {
   }
   openBrood(dir);
   await openFile(joinPath(dir, ...FIRST_FILE[set].split("/")));
+  resetExampleOutput();
 }

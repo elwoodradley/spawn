@@ -28,6 +28,8 @@ vi.mock("../ipc", () => ({
     return Promise.resolve();
   },
 }));
+const resetExampleOutput = vi.fn();
+vi.mock("../spawn/controller", () => ({ resetExampleOutput }));
 const openBrood = vi.fn<(dir: string) => void>();
 const openFile = vi.fn<(path: string) => Promise<void>>(() => Promise.resolve());
 vi.mock("./state", () => ({ openBrood, openFile }));
@@ -138,7 +140,9 @@ describe("Try an example", () => {
   });
 
   it("opens exercise 1 for My first model, in the same project", async () => {
+    resetExampleOutput.mockClear();
     await openExamples("firstModel");
+    expect(resetExampleOutput).toHaveBeenCalledOnce();
     expect(openBrood).toHaveBeenCalledWith(ROOT);
     expect(openFile).toHaveBeenCalledWith(`${ROOT}/${FIRST_MODEL_FOLDER}/1_count_empty_cells.py`);
     expect(disk.has(`${ROOT}/${FIRST_MODEL_FOLDER}/fruit.csv`)).toBe(true);
