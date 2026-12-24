@@ -127,7 +127,7 @@ export function saveRunHistory(root: string, list: readonly RunRecord[]): Promis
 
 /** A process can finish after another project has replaced the visible history. */
 export function appendProjectRun(root: string, run: RunRecord, keep: number): Promise<void> {
-  return updateHistory(root, (previous) => capRuns([...previous, run], keep));
+  return updateHistory(root, (previous) => mergePending(previous, [run], keep));
 }
 
 function updateHistory(

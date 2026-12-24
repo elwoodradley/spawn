@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAX_KEPT_RUNS, restoreRuns, runs, type RunRecord } from "./runHistory";
+import { MAX_KEPT_RUNS, removeRun, restoreRuns, runs, type RunRecord } from "./runHistory";
 import {
   appendProjectRun,
   loadRunHistory,
@@ -42,6 +42,41 @@ it("queues a late run behind project saves and reads it back without changing an
   void appendProjectRun("/lab", rec(3), 2);
   expect((await loadRunHistory("/lab")).map((r) => r.id)).toEqual([2, 3]);
   expect((await loadRunHistory("/examples")).map((r) => r.id)).toEqual([9]);
+});
+
+it("keeps a cold-start completion distinct after switching projects and restoring history", async () => {
+  const original = { ...rec(1), file: "original.py" };
+  const other = { ...rec(7), file: "other.py" };
+  await saveRunHistory("/a", [original]);
+  await saveRunHistory("/b", [other]);
+  // A had not loaded its saved IDs when the run was numbered. B is now visible.
+  restoreRuns(await loadRunHistory("/b"));
+  try {
+    await appendProjectRun("/a", { ...rec(1), file: "late.py" }, 5);
+    expect(runs()).toEqual([other]);
+    expect(await loadRunHistory("/b")).toEqual([other]);
+
+    restoreRuns(await loadRunHistory("/a"));
+    expect.soft(runs().map((r) => [r.id, r.file])).toEqual([
+      [1, "original.py"],
+      [2, "late.py"],
+    ]);
+    removeRun(1);
+    expect(runs().map((r) => r.file)).toEqual(["late.py"]);
+    await saveRunHistory("/a", runs());
+    expect((await loadRunHistory("/a")).map((r) => r.id)).toEqual([2]);
+  } finally {
+    restoreRuns([]);
+  }
+});
+
+it("allocates against the latest stored IDs before applying retention", async () => {
+  await saveRunHistory("/limited", [rec(4), rec(5)]);
+  void appendProjectRun("/limited", rec(4), 2);
+  await appendProjectRun("/limited", rec(5), 2);
+  expect((await loadRunHistory("/limited")).map((r) => r.id)).toEqual([6, 7]);
+  await appendProjectRun("/limited", rec(1), 0);
+  expect(await loadRunHistory("/limited")).toEqual([]);
 });
 
 describe("parseHistory", () => {
