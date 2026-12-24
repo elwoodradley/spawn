@@ -48,7 +48,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 /// Drain both pipes while waiting. Keep ownership of the child outside the
 /// deadline so a timeout can explicitly terminate and reap it before retrying.
 async fn probe_output(cmd: &mut Command, limit: Duration) -> std::io::Result<Output> {
-    let mut child = quiet(cmd)
+    let mut child = crate::proc::prepare(cmd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -57,26 +57,74 @@ async fn probe_output(cmd: &mut Command, limit: Duration) -> std::io::Result<Out
     wait_for_probe(&mut child, limit).await
 }
 
+/// Observe exit without reaping. A wrapper may exit while a grandchild still
+/// holds a pipe. Until we reap the group leader its PID cannot be recycled.
+#[cfg(unix)]
+async fn probe_succeeded(pid: u32) -> std::io::Result<bool> {
+    loop {
+        // SAFETY: waitid writes a siginfo_t for our own child. Zeroing si_pid
+        // also covers systems that leave the buffer untouched on WNOHANG.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let rc = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                pid,
+                &mut info,
+                libc::WEXITED | libc::WNOWAIT | libc::WNOHANG,
+            )
+        };
+        if rc < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(error);
+        }
+        // SAFETY: WEXITED selects child exit events, which carry these fields.
+        if unsafe { info.si_pid() } != 0 {
+            return Ok(info.si_code == libc::CLD_EXITED && unsafe { info.si_status() } == 0);
+        }
+        // Only needed if both pipes closed before the process exited.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The child must have been spawned with proc::prepare.
 async fn wait_for_probe(
     child: &mut tokio::process::Child,
     limit: Duration,
 ) -> std::io::Result<Output> {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    let mut out = child
-        .stdout
-        .take()
-        .ok_or_else(|| std::io::Error::other("missing stdout"))?;
-    let mut err = child
-        .stderr
-        .take()
-        .ok_or_else(|| std::io::Error::other("missing stderr"))?;
     let result = tokio::time::timeout(limit, async {
-        tokio::try_join!(
-            child.wait(),
-            out.read_to_end(&mut stdout),
-            err.read_to_end(&mut stderr)
-        )
+        let mut out = child
+            .stdout
+            .take()
+            .ok_or_else(|| std::io::Error::other("missing stdout"))?;
+        let mut err = child
+            .stderr
+            .take()
+            .ok_or_else(|| std::io::Error::other("missing stderr"))?;
+        #[cfg(not(unix))]
+        {
+            let (status, _, _) = tokio::try_join!(
+                child.wait(),
+                out.read_to_end(&mut stdout),
+                err.read_to_end(&mut stderr)
+            )?;
+            Ok(status)
+        }
+        #[cfg(unix)]
+        {
+            tokio::try_join!(out.read_to_end(&mut stdout), err.read_to_end(&mut stderr))?;
+            let pid = child
+                .id()
+                .ok_or_else(|| std::io::Error::other("missing probe PID"))?;
+            if !probe_succeeded(pid).await? {
+                crate::proc::kill_tree(pid);
+            }
+            child.wait().await
+        }
     })
     .await
     .unwrap_or_else(|_| {
@@ -86,13 +134,22 @@ async fn wait_for_probe(
         ))
     });
     match result {
-        Ok((status, _, _)) => Ok(Output {
+        Ok(status) => Ok(Output {
             status,
             stdout,
             stderr,
         }),
         Err(error) => {
-            // It may have exited between the deadline and the kill request.
+            #[cfg(unix)]
+            {
+                // ECHILD means we no longer own this PID. Never signal a stale ID.
+                if error.raw_os_error() == Some(libc::ECHILD) {
+                    return Err(error);
+                }
+                if let Some(pid) = child.id() {
+                    crate::proc::kill_tree(pid);
+                }
+            }
             let _ = child.start_kill();
             child.wait().await?;
             Err(error)
@@ -252,7 +309,7 @@ mod tests {
             return;
         }
         let mut cmd = Command::new(std::env::current_exe().expect("test binary"));
-        let mut child = quiet(&mut cmd)
+        let mut child = crate::proc::prepare(&mut cmd)
             .args([
                 "--exact",
                 "env::tests::timed_out_probe_is_reaped_before_returning",
@@ -269,6 +326,97 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
         assert!(child.id().is_none());
         assert!(!child.try_wait().expect("wait").expect("exited").success());
+    }
+
+    #[cfg(unix)]
+    async fn check_wrapper(script: &str, exit: Option<i32>) {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let mut cmd = Command::new("sh");
+        let mut child = crate::proc::prepare(&mut cmd)
+            .args(["-c", script])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("wrapper");
+        // Wait for the fixture to be ready before starting the probe deadline.
+        let mut line = String::new();
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            BufReader::new(child.stdout.as_mut().expect("pipe")).read_line(&mut line),
+        )
+        .await
+        .expect("fixture deadline")
+        .expect("read PID");
+        let pid: i32 = line.trim().parse().expect("descendant PID");
+        let result = wait_for_probe(&mut child, Duration::from_millis(250)).await;
+        assert!(child.id().is_none());
+        if let Some(code) = exit {
+            assert_eq!(result.expect("output").status.code(), Some(code));
+        } else {
+            assert_eq!(
+                result.expect_err("timeout").kind(),
+                std::io::ErrorKind::TimedOut
+            );
+        }
+        tokio::time::timeout(Duration::from_secs(2), async {
+            // SAFETY: signal zero only checks for existence.
+            while unsafe { libc::kill(pid, 0) } == 0 {
+                // Container init may leave a dead orphan waiting to be reaped.
+                #[cfg(target_os = "linux")]
+                if std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                    .is_ok_and(|stat| stat.contains(") Z "))
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("descendant survived");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn timeout_stops_wrapper_and_descendant() {
+        check_wrapper("sleep 6 & echo $!; wait", None).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn timeout_stops_pipe_holder_after_wrapper_exits() {
+        check_wrapper("sleep 6 & echo $!; exit 0", None).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn failed_probe_keeps_status_and_stops_detached_output() {
+        check_wrapper("sleep 6 >/dev/null 2>&1 & echo $!; exit 7", Some(7)).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn repeated_timeouts_leave_runtime_and_discovery_usable() {
+        for _ in 0..3 {
+            let mut cmd = Command::new("sleep");
+            cmd.arg("6");
+            let probe = probe_output(&mut cmd, Duration::from_millis(150));
+            tokio::pin!(probe);
+            tokio::select! {
+                result = &mut probe => panic!("probe finished before heartbeat: {result:?}"),
+                () = tokio::time::sleep(Duration::from_millis(10)) => {}
+            }
+            assert_eq!(
+                probe.await.expect_err("timeout").kind(),
+                std::io::ErrorKind::TimedOut
+            );
+        }
+        let mut cmd = Command::new(find_on_path("sh").await.expect("discover shell"));
+        cmd.args(["-c", "printf ready; printf diagnostic >&2"]);
+        let result = probe_output(&mut cmd, PROBE_TIMEOUT).await.expect("probe");
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"ready");
+        assert_eq!(result.stderr, b"diagnostic");
     }
 
     #[cfg(windows)]
