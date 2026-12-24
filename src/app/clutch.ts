@@ -5,7 +5,7 @@
  */
 import { createEffect, on } from "solid-js";
 
-import { getSetting, pathExists, setSetting } from "../ipc";
+import { getSetting, launchPaths, pathExists, setSetting } from "../ipc";
 import {
   clampShare,
   outputHeight,
@@ -117,7 +117,9 @@ export function snapshotClutch(): Clutch {
   };
 }
 
-export async function restoreClutch(): Promise<void> {
+export async function restoreClutch(
+  openPaths: (paths: readonly string[]) => Promise<void>,
+): Promise<void> {
   const clutch = normalizeClutch(await getSetting<unknown>(KEY, null));
   setSidebarWidth(clutch.sidebarWidth);
   setOutputHeight(clutch.outputHeight);
@@ -143,6 +145,17 @@ export async function restoreClutch(): Promise<void> {
   if (clutch.handout && (await pathExists(clutch.handout))) {
     pinHandout(clutch.handout);
     setHandoutCollapsed(clutch.handoutCollapsed);
+  }
+
+  // Launch arguments take precedence over the restored active tab. Autosave
+  // starts later and defers its first run, so persist a real change here.
+  const paths = await launchPaths();
+  if (!paths.length) return;
+  const restored = snapshotClutch();
+  await openPaths(paths);
+  const launched = snapshotClutch();
+  if (JSON.stringify(launched) !== JSON.stringify(restored)) {
+    await setSetting(KEY, launched);
   }
 }
 

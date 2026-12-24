@@ -19,7 +19,7 @@ import { installInlineValues } from "../editor/inlineValues/install";
 import { installNudges } from "../nudges/store";
 import DocxView from "../viewer/DocxView";
 import { isViewerPath } from "../viewer/docx";
-import { baseName, launchPaths, onMenuCommand } from "../ipc";
+import { baseName, onMenuCommand } from "../ipc";
 import OutputPanel from "../output/OutputPanel";
 import { attachPoolEvents } from "../output/rich/attach";
 import { registerPoolCommands } from "../pool/commands";
@@ -165,9 +165,7 @@ export default function App() {
       await loadSettings();
       await initTheme();
       await loadRecent();
-      await restoreClutch();
-      // After the session, so a file named at launch ends up in front.
-      await openDropped(await launchPaths());
+      await restoreClutch(openDropped);
       runWithOwner(owner, autosaveClutch);
       setReady(true);
     })().catch((err: unknown) => {
