@@ -20,6 +20,7 @@ import {
   MAX_KEPT_RUNS,
   MAX_STORED_PROJECTS,
   restoreRuns,
+  runIdAllocator,
   runs,
   type RunRecord,
 } from "./runHistory";
@@ -82,6 +83,14 @@ export function parseHistory(input: unknown): StoredHistory {
     for (const run of raw.runs) {
       const parsed = RunRecordSchema.safeParse(run);
       if (parsed.success) kept.push(parsed.data);
+    }
+    // Older histories can contain duplicate IDs. Keep the first occurrence
+    // and reserve even the IDs later in the list before repairing the rest.
+    const allocate = runIdAllocator(kept);
+    const seen = new Set<number>();
+    for (const run of kept) {
+      if (seen.has(run.id)) run.id = allocate();
+      seen.add(run.id);
     }
     out[root] = { savedAt: raw.savedAt, runs: kept };
   }
@@ -166,10 +175,10 @@ function mergePending(
   pending: readonly RunRecord[],
   keep: number,
 ): RunRecord[] {
-  let last = Math.max(0, ...previous.map((run) => run.id));
+  const allocate = runIdAllocator(previous);
   const added = pending.map((run) => {
-    last = Math.max(last + 1, run.id);
-    return last === run.id ? run : { ...run, id: last };
+    const id = allocate(run.id);
+    return id === run.id ? run : { ...run, id };
   });
   return capRuns([...previous, ...added], keep);
 }

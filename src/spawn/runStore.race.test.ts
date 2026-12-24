@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { setBrood } from "../app/state";
 import { getRunHistory, setRunHistory } from "../ipc";
-import { recordRun, runs, type RunRecord } from "./runHistory";
+import { recordRun, removeRun, runs, type RunRecord } from "./runHistory";
 import { installRunHistory, loadRunHistory, withProject } from "./runStore";
 
 vi.mock("../ipc", () => ({ getRunHistory: vi.fn(), setRunHistory: vi.fn() }));
@@ -18,6 +18,47 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+it.each([0, 1])("forgets only legacy record %i across a restart", async (index) => {
+  const original = ["first.py", "second.py", "third.py"].map((file, i): RunRecord => ({
+    id: i === 2 ? 9 : 7,
+    file,
+    startedAt: i,
+    command: "python " + file,
+    durationMs: 10,
+    outcome: "ok",
+    series: [{ name: "loss", points: [{ step: 1, value: i }] }],
+    snapshot: { path: "A/" + file, code: "print(" + i + ")", python: "python", cwd: "A", args: [] },
+  }));
+  let disk = JSON.stringify(withProject({}, "A", original));
+  vi.mocked(getRunHistory).mockImplementation(() => Promise.resolve(JSON.parse(disk) as unknown));
+  vi.mocked(setRunHistory).mockImplementation((value) => {
+    disk = JSON.stringify(value);
+    return Promise.resolve();
+  });
+  setBrood("A");
+  let dispose = installRunHistory();
+  try {
+    await vi.waitFor(() => expect(runs()).toHaveLength(3));
+    expect(setRunHistory).not.toHaveBeenCalled();
+    const restored = runs();
+    expect(restored).toEqual([original[0], { ...original[1], id: restored[1]!.id }, original[2]]);
+    removeRun(restored[index]!.id);
+    const remaining = restored.filter((_, i) => i !== index);
+    expect(await loadRunHistory("A")).toEqual(remaining);
+    dispose();
+    dispose = installRunHistory();
+    await vi.waitFor(() => expect(runs()).toEqual(remaining));
+    recordRun({ ...original[0]!, file: "new.py" }, 5);
+    const saved = await loadRunHistory("A");
+    expect(saved.slice(0, 2)).toEqual(remaining);
+    expect(new Set(saved.map((r) => r.id)).size).toBe(3);
+  } finally {
+    dispose();
+    setBrood(null);
+    vi.resetAllMocks();
+  }
+});
 
 it.each([false, true])(
   "preserves a run that finishes during a delayed A → B → A restore (leave again = %s)",

@@ -91,6 +91,29 @@ export { runs };
 
 let nextId = 0;
 
+/** Reserve the whole list before issuing IDs, including after a safe-integer wrap. */
+export function runIdAllocator(
+  list: readonly RunRecord[],
+  last = 0,
+): (preferred?: number) => number {
+  const used = new Set<number>();
+  for (const run of list) {
+    used.add(run.id);
+    last = Math.max(last, run.id);
+  }
+  return (preferred = 0): number => {
+    if (preferred > last && !used.has(preferred)) {
+      last = preferred;
+    } else {
+      do {
+        last = last >= Number.MAX_SAFE_INTEGER ? 1 : last + 1;
+      } while (used.has(last));
+    }
+    used.add(last);
+    return last;
+  };
+}
+
 /** Every nth point, always keeping the last so the end value is exact. */
 export function downsample<T>(points: readonly T[], max: number): T[] {
   if (points.length <= max) return [...points];
@@ -168,9 +191,10 @@ export function recordRun(
 
 /** Freeze metrics immediately, even when the originating project has closed. */
 export function makeRunRecord(run: Parameters<typeof recordRun>[0]): RunRecord {
+  nextId = runIdAllocator(runs(), nextId)();
   const record: RunRecord = {
     ...run,
-    id: ++nextId,
+    id: nextId,
     finals: finalsOf(run.series),
     best: bestOf(run.series),
     series: run.series.map((s) => ({

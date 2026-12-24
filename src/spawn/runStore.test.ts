@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAX_KEPT_RUNS, removeRun, restoreRuns, runs, type RunRecord } from "./runHistory";
+import {
+  MAX_KEPT_RUNS,
+  recordRun,
+  removeRun,
+  restoreRuns,
+  runs,
+  type RunRecord,
+} from "./runHistory";
 import {
   appendProjectRun,
   loadRunHistory,
@@ -80,6 +87,49 @@ it("allocates against the latest stored IDs before applying retention", async ()
 });
 
 describe("parseHistory", () => {
+  it("reserves later IDs and repairs independent groups once, in original order", () => {
+    const list = [7, 7, 8, 2, 7, 2, 19, 1].map((id, i) => ({ ...rec(id), startedAt: i }));
+    const other = [rec(7), rec(2), rec(19)];
+    const input = {
+      A: { savedAt: 1, runs: [{ ...rec(7), series: null }, ...list] },
+      B: { savedAt: 2, runs: other },
+    };
+    const out = parseHistory(input);
+    const repaired = out.A!.runs;
+    expect(new Set(repaired.map((r) => r.id)).size).toBe(list.length);
+    for (const i of [0, 2, 3, 6, 7]) expect(repaired[i]).toEqual(list[i]);
+    expect(repaired.map((r, i) => ({ ...r, id: list[i]!.id }))).toEqual(list);
+    expect(out.B).toEqual(input.B);
+    expect(parseHistory(input)).toEqual(out);
+    expect(parseHistory(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it("keeps repaired, late and new IDs safe when the counter reaches its limit", async () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    await saveRunHistory("/edge", [rec(max), rec(max), rec(1), rec(max + 1)]);
+    await appendProjectRun("/edge", { ...rec(max), file: "late.py" }, 5);
+    const saved = await loadRunHistory("/edge");
+    expect(saved).toHaveLength(4);
+    expect(saved[0]).toEqual(rec(max));
+    expect(saved[2]).toEqual(rec(1));
+    expect(saved[3]?.file).toBe("late.py");
+    restoreRuns(saved);
+    try {
+      recordRun(rec(1), 5);
+      const ids = runs().map((r) => r.id);
+      expect(ids.every(Number.isSafeInteger)).toBe(true);
+      expect(new Set(ids).size).toBe(5);
+      await saveRunHistory("/edge", runs());
+      expect(await loadRunHistory("/edge")).toEqual(runs());
+      await appendProjectRun("/edge", rec(max), 2);
+      expect((await loadRunHistory("/edge")).map((r) => r.startedAt)).toEqual([1, max]);
+      await appendProjectRun("/edge", rec(max), 0);
+      expect(await loadRunHistory("/edge")).toEqual([]);
+    } finally {
+      restoreRuns([]);
+    }
+  });
+
   it("keeps valid projects and runs, drops the rest", () => {
     const out = parseHistory({
       "/a": { savedAt: 1, runs: [rec(1), { id: "bad" }, rec(2)] },
